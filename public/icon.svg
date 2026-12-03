@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#0F172A"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Central Judge Pillar & Base -->
+  <path d="M32 14V48" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M22 49H42" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="32" cy="17" r="3" fill="#FFFFFF"/>
+
+  <!-- Balance Beam -->
+  <path d="M16 22L48 20" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Left Pan (Bull Emerald) -->
+  <path d="M17 22L12 34H22L17 22Z" stroke="#10B981" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M10.5 34C10.5 37.5 13.4 40 17 40C20.6 40 23.5 37.5 23.5 34H10.5Z" fill="#10B981"/>
+
+  <!-- Right Pan (Bear Crimson) -->
+  <path d="M47 20L42 32H52L47 20Z" stroke="#F43F5E" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M40.5 32C40.5 35.5 43.4 38 47 38C50.6 38 53.5 35.5 53.5 32H40.5Z" fill="#F43F5E"/>
+</svg>

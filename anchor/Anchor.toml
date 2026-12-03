@@ -1,0 +1,19 @@
+[toolchain]
+anchor_version = "0.31.1"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+deb8_verdicts = "5WDYnoR7sUgJG1oBtpHt7xW75Q3Zf27TrPisXvXL3muA"
+
+[programs.localnet]
+deb8_verdicts = "5WDYnoR7sUgJG1oBtpHt7xW75Q3Zf27TrPisXvXL3muA"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
