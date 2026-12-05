@@ -9,6 +9,7 @@ import {
   Copy,
   ExternalLink,
   Gavel,
+  HelpCircle,
   MessageSquare,
   Radar,
   RefreshCw,
@@ -36,6 +37,7 @@ import {
   type OnChainVerdictRecord,
 } from "@/lib/verdict-program";
 import { AutoPilotPanel } from "./AutoPilotPanel";
+import { DemoTourModal } from "./DemoTourModal";
 
 const WalletMultiButton = dynamic(
   async () =>
@@ -113,6 +115,26 @@ export function Deb8App() {
   const [mcpOutput, setMcpOutput] = useState<string | null>(null);
   const [mcpRunning, setMcpRunning] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("deb8_tour_seen") !== "1") {
+        setTourOpen(true);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const closeTour = () => {
+    setTourOpen(false);
+    try {
+      localStorage.setItem("deb8_tour_seen", "1");
+    } catch {
+      // ignore
+    }
+  };
 
   const loadOnChainVerdicts = useCallback(async () => {
     try {
@@ -378,8 +400,19 @@ export function Deb8App() {
             })}
           </nav>
 
-          <div className="deb8-wallet shrink-0">
-            <WalletMultiButton />
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              title="Platform Guide & Tour"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-950"
+            >
+              <HelpCircle className="size-3.5 text-emerald-600" />
+              <span className="hidden sm:inline">How it Works</span>
+            </button>
+            <div className="deb8-wallet shrink-0">
+              <WalletMultiButton />
+            </div>
           </div>
         </div>
       </header>
@@ -1279,6 +1312,17 @@ export function Deb8App() {
           );
         })}
       </nav>
+      <DemoTourModal
+        open={tourOpen}
+        onClose={closeTour}
+        onNavigateTab={(nextTab) => {
+          setTab(nextTab);
+          if (nextTab === "scout" && scoutSessions.length === 0) {
+            runAutonomousScout();
+          }
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
     </div>
   );
 }
