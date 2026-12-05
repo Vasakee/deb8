@@ -22,11 +22,19 @@ interface DemoTourModalProps {
   onNavigateTab: (tab: TabId) => void;
 }
 
+interface AgentRoleCard {
+  name: string;
+  tag: string;
+  summary: string;
+  badgeClass: string;
+}
+
 interface TourStep {
   badge: string;
   title: string;
   description: string;
   highlights: string[];
+  agentCards?: AgentRoleCard[];
   icon: React.ComponentType<{ className?: string }>;
   targetTab: TabId;
   targetLabel: string;
@@ -34,10 +42,10 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    badge: "Step 1 of 5 · Courtroom",
+    badge: "Step 1 of 6 · Courtroom",
     title: "Convene Your Adversarial AI Panel",
     description:
-      "Pick any Solana token (JUP, BONK, PYTH, or paste any mint address) and choose which agents argue the case: Bull, Bear, Risk, and Quant — or step in as Human Counsel with your own thesis.",
+      "Pick any Solana token (JUP, BONK, PYTH, or paste any mint address) and choose which agents argue the case — or step in as Human Counsel with your own thesis.",
     highlights: [
       "Toggle individual agents on or off before running a trial",
       "Every trial pulls fresh market, pool, and holder metrics live from CoinGecko Analyst API",
@@ -48,7 +56,49 @@ const TOUR_STEPS: TourStep[] = [
     targetLabel: "Open Courtroom",
   },
   {
-    badge: "Step 2 of 5 · Evidence & Q&A",
+    badge: "Step 2 of 6 · The Panel",
+    title: "Meet the Agents & Their Roles",
+    description:
+      "Each agent investigates the exact same live CoinGecko dataset from a strict, opposing mandate so you never get one-sided hype:",
+    highlights: [
+      "Presiding Judge weighs all cited briefs impartially to issue the final BUY, WATCH, or AVOID ruling.",
+    ],
+    agentCards: [
+      {
+        name: "Bull Counsel",
+        tag: "Upside",
+        summary:
+          "Argues the strongest growth case — momentum, buy-side demand, volume expansion, and market catalysts.",
+        badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      },
+      {
+        name: "Bear Counsel",
+        tag: "Downside",
+        summary:
+          "Stress-tests every weakness — overextension, sell pressure, drawdowns, and fading liquidity.",
+        badgeClass: "border-rose-200 bg-rose-50 text-rose-800",
+      },
+      {
+        name: "Risk Officer",
+        tag: "Safety",
+        summary:
+          "Audits structural hazards — pool age, thin liquidity, slippage risk, and top-10 whale concentration.",
+        badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+      },
+      {
+        name: "Quant Analyst",
+        tag: "Metrics",
+        summary:
+          "Evaluates pure numbers — volume-to-liquidity ratio, 24h buy/sell order flow, volatility, and FDV discipline.",
+        badgeClass: "border-sky-200 bg-sky-50 text-sky-800",
+      },
+    ],
+    icon: Bot,
+    targetTab: "court",
+    targetLabel: "Configure Panel",
+  },
+  {
+    badge: "Step 3 of 6 · Evidence & Q&A",
     title: "Verify Live Citations & Cross-Examine Agents",
     description:
       "Zero ungrounded hype. Every agent argument references numbered evidence tags ([C1], [C2]...) pulled directly from live CoinGecko endpoints.",
@@ -62,7 +112,7 @@ const TOUR_STEPS: TourStep[] = [
     targetLabel: "Try Cross-Exam",
   },
   {
-    badge: "Step 3 of 5 · On-Chain & Auto-Pilot",
+    badge: "Step 4 of 6 · On-Chain & Auto-Pilot",
     title: "Lock Verdicts On-Chain & Arm 8s Auto-Pilot",
     description:
       "Once the Judge rules, commit the verdict permanently to Solana Devnet — and optionally execute via Jupiter or arm Auto-Pilot to take profits and cut losses automatically.",
@@ -76,7 +126,7 @@ const TOUR_STEPS: TourStep[] = [
     targetLabel: "See Verdict & Auto-Pilot",
   },
   {
-    badge: "Step 4 of 5 · Autonomous Discovery",
+    badge: "Step 5 of 6 · Autonomous Discovery",
     title: "Watch the Autonomous Solana Pool Scout",
     description:
       "Don't know which long-tail token to check next? Autonomous Scout continuously discovers trending and newly launched Solana pools on CoinGecko and runs full courtroom trials automatically.",
@@ -90,7 +140,7 @@ const TOUR_STEPS: TourStep[] = [
     targetLabel: "Open Autonomous Scout",
   },
   {
-    badge: "Step 5 of 5 · Agent-to-Agent MCP",
+    badge: "Step 6 of 6 · Agent-to-Agent MCP",
     title: "Connect External AI Agents via MCP",
     description:
       "deb8 exposes a live JSON-RPC 2.0 Model Context Protocol (MCP) server at /api/mcp so Claude Desktop, Cursor, or autonomous trading bots can call deb8 as a real-time research court.",
@@ -164,7 +214,7 @@ export function DemoTourModal({
         </div>
 
         {/* Step Progress Bar */}
-        <div className="grid grid-cols-5 gap-1 bg-slate-100 px-5 py-2">
+        <div className="grid grid-cols-6 gap-1 bg-slate-100 px-5 py-2">
           {TOUR_STEPS.map((s, idx) => (
             <button
               key={s.title}
@@ -179,7 +229,7 @@ export function DemoTourModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 sm:p-6">
+        <div className="max-h-[75vh] overflow-y-auto p-5 sm:p-6">
           <div className="flex items-start gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
               <Icon className="size-5" />
@@ -193,6 +243,31 @@ export function DemoTourModal({
               </p>
             </div>
           </div>
+
+          {step.agentCards && (
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {step.agentCards.map((agent) => (
+                <div
+                  key={agent.name}
+                  className="rounded-xl border border-slate-200 bg-white p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-950">
+                      {agent.name}
+                    </span>
+                    <span
+                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${agent.badgeClass}`}
+                    >
+                      {agent.tag}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+                    {agent.summary}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
           <ul className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
             {step.highlights.map((item) => (
