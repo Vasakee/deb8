@@ -25,10 +25,17 @@ export async function GET(req: NextRequest) {
     const priceStr = res.data?.data?.attributes?.token_prices?.[mint];
     const priceUsd = priceStr ? Number(priceStr) : 0;
 
+    if (!Number.isFinite(priceUsd) || priceUsd <= 0) {
+      return NextResponse.json(
+        { error: "Live price unavailable for this mint" },
+        { status: 502, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     return NextResponse.json(
       {
         mint,
-        priceUsd: Number.isFinite(priceUsd) ? priceUsd : 0,
+        priceUsd,
         source: res.source,
         checkedAt: new Date().toISOString(),
       },

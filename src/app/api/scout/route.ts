@@ -14,8 +14,22 @@ const FALLBACK_MINTS = [
   "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
 ];
 
+const SCOUT_TTL_MS = 60_000;
+const globalScout = globalThis as unknown as {
+  __deb8ScoutCache?: {
+    expiresAt: number;
+    payload: { scoutedAt: string; scannedCount: number; sessions: DebateSession[] };
+  };
+};
+
 export async function GET() {
   try {
+    const cached = globalScout.__deb8ScoutCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return NextResponse.json(cached.payload, {
+        headers: { "Cache-Control": "public, s-maxage=60" },
+      });
+    }
     let targetMints: string[] = [];
     try {
       const candidates = await fetchTrendingSolanaCandidates(6);
@@ -44,10 +58,18 @@ export async function GET() {
       if (r.status === "fulfilled") sessions.push(r.value);
     }
 
-    return NextResponse.json({
+    const payload = {
       scoutedAt: new Date().toISOString(),
       scannedCount: targetMints.length,
       sessions,
+    };
+    globalScout.__deb8ScoutCache = {
+      expiresAt: Date.now() + SCOUT_TTL_MS,
+      payload,
+    };
+
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "public, s-maxage=60" },
     });
   } catch (err) {
     const message =

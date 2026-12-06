@@ -100,12 +100,15 @@ export async function POST(req: NextRequest) {
 
       if (toolName === "deb8_run_debate") {
         const mint = String(args?.mint ?? "").trim();
-        if (!mint) {
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
           return NextResponse.json(
             {
               jsonrpc: "2.0",
               id,
-              error: { code: -32602, message: "Missing required argument: mint" },
+              error: {
+                code: -32602,
+                message: "Valid Base58 Solana mint address is required",
+              },
             },
             { status: 400, headers: CORS_HEADERS }
           );

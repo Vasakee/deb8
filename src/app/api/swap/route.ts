@@ -2,22 +2,31 @@ import { NextRequest, NextResponse } from "next/server";
 
 const JUP_QUOTE_API = "https://lite-api.jup.ag/swap/v1/quote";
 const JUP_SWAP_API = "https://lite-api.jup.ag/swap/v1/swap";
+const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const POS_INT_RE = /^[1-9]\d{0,18}$/;
 
 export async function GET(req: NextRequest) {
   try {
-    const inputMint = req.nextUrl.searchParams.get("inputMint");
-    const outputMint = req.nextUrl.searchParams.get("outputMint");
-    const amount = req.nextUrl.searchParams.get("amount");
-    const slippageBps = req.nextUrl.searchParams.get("slippageBps") || "100";
+    const inputMint = req.nextUrl.searchParams.get("inputMint")?.trim() ?? "";
+    const outputMint = req.nextUrl.searchParams.get("outputMint")?.trim() ?? "";
+    const amount = req.nextUrl.searchParams.get("amount")?.trim() ?? "";
+    const rawSlippage = Number(req.nextUrl.searchParams.get("slippageBps") || "100");
+    const slippageBps = Number.isFinite(rawSlippage)
+      ? Math.max(1, Math.min(300, Math.round(rawSlippage)))
+      : 100;
 
-    if (!inputMint || !outputMint || !amount) {
+    if (
+      !BASE58_RE.test(inputMint) ||
+      !BASE58_RE.test(outputMint) ||
+      !POS_INT_RE.test(amount)
+    ) {
       return NextResponse.json(
-        { error: "inputMint, outputMint, and amount are required" },
+        { error: "Valid Base58 inputMint, outputMint, and positive integer amount are required" },
         { status: 400 }
       );
     }
 
-    const url = `${JUP_QUOTE_API}?inputMint=${encodeURIComponent(inputMint)}&outputMint=${encodeURIComponent(outputMint)}&amount=${encodeURIComponent(amount)}&slippageBps=${encodeURIComponent(slippageBps)}`;
+    const url = `${JUP_QUOTE_API}?inputMint=${encodeURIComponent(inputMint)}&outputMint=${encodeURIComponent(outputMint)}&amount=${encodeURIComponent(amount)}&slippageBps=${slippageBps}`;
     const res = await fetch(url, { headers: { Accept: "application/json" } });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
@@ -40,9 +49,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { quoteResponse, userPublicKey } = body ?? {};
-    if (!quoteResponse || !userPublicKey) {
+    if (
+      !quoteResponse ||
+      typeof quoteResponse !== "object" ||
+      typeof userPublicKey !== "string" ||
+      !BASE58_RE.test(userPublicKey.trim())
+    ) {
       return NextResponse.json(
-        { error: "quoteResponse and userPublicKey are required" },
+        { error: "Valid quoteResponse and Base58 userPublicKey are required" },
         { status: 400 }
       );
     }

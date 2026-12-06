@@ -123,23 +123,39 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
 
   // Triggered when user arms Auto-Pilot after reviewing the Debate Verdict
   const handleArmAutoPilot = async () => {
+    if (busy) return;
     if (armed) {
       setArmed(false);
       pushLog("Auto-Pilot paused by user.", "warn");
       return;
     }
 
+    if (position && position.status === "open") {
+      setArmed(true);
+      pushLog(
+        `Resumed 8s CoinGecko TP/SL monitor for existing open ${position.symbol} position (no duplicate buy).`,
+        "info"
+      );
+      return;
+    }
+
     const ev = session.evidence;
     const judge = session.judge;
-    const solAmt = Number(sizeSol);
-    if (!Number.isFinite(solAmt) || solAmt <= 0) {
-      pushLog("Enter a valid SOL position size.", "warn");
+    const solAmt = Math.min(10, Math.max(0.001, Number(sizeSol)));
+    const safeTp = Math.min(200, Math.max(0.5, Number(takeProfitPct) || 10));
+    const safeSl = Math.min(50, Math.max(0.5, Number(stopLossPct) || 5));
+    if (!Number.isFinite(Number(sizeSol)) || Number(sizeSol) <= 0) {
+      pushLog("Enter a valid SOL position size (0.001 – 10 SOL).", "warn");
+      return;
+    }
+    if (ev.priceUsd <= 0) {
+      pushLog("Live CoinGecko price unavailable — cannot arm Auto-Pilot.", "warn");
       return;
     }
 
     setArmed(true);
     pushLog(
-      `Policy armed (${execMode === "paper-auto" ? "Hands-Free Paper" : "Live Jupiter"}): Enter if Conviction ≥ ${minConviction}% & Risk PASS · TP +${takeProfitPct}% / SL -${stopLossPct}%.`,
+      `Policy armed (${execMode === "paper-auto" ? "Hands-Free Paper" : "Live Jupiter"}): Enter if Conviction ≥ ${minConviction}% & Risk PASS · TP +${safeTp}% / SL -${safeSl}% (2-tick confirmation).`,
       "info"
     );
 
@@ -213,9 +229,10 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
 
   // Manual 1-click entry when user wants to enter immediately on WATCH/BUY (if Risk cleared)
   const handleManualEnter = async () => {
+    if (busy || position?.status === "open") return;
     const ev = session.evidence;
-    const solAmt = Number(sizeSol);
-    if (!Number.isFinite(solAmt) || solAmt <= 0) return;
+    const solAmt = Math.min(10, Math.max(0.001, Number(sizeSol)));
+    if (!Number.isFinite(Number(sizeSol)) || Number(sizeSol) <= 0 || ev.priceUsd <= 0) return;
     setBusy(true);
     try {
       let entryTx: string | undefined;
@@ -257,25 +274,46 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
     }
   };
 
-  // Live CoinGecko price monitor while a position is open (every 8s)
+  // Live CoinGecko price monitor while a position is open (every 8s, 2-tick confirmation)
+  const positionRef = React.useRef(position);
+  positionRef.current = position;
+  const tpBreachRef = React.useRef(0);
+  const slBreachRef = React.useRef(0);
+
   useEffect(() => {
-    if (!armed || !position || position.status !== "open") return;
+    const cur = positionRef.current;
+    if (!armed || !cur || cur.status !== "open") return;
 
     let cancelled = false;
+    tpBreachRef.current = 0;
+    slBreachRef.current = 0;
+
     const poll = async () => {
+      const active = positionRef.current;
+      if (!active || active.status !== "open") return;
       try {
         const res = await fetch(
-          `/api/price?mint=${encodeURIComponent(position.mint)}`
+          `/api/price?mint=${encodeURIComponent(active.mint)}`
         );
         if (!res.ok || cancelled) return;
         const fresh = (await res.json()) as { priceUsd?: number };
         const livePrice = Number(fresh.priceUsd ?? 0);
-        if (!livePrice || position.entryPriceUsd <= 0) return;
+        if (!Number.isFinite(livePrice) || livePrice <= 0 || active.entryPriceUsd <= 0) return;
 
         const pnlPct =
-          ((livePrice - position.entryPriceUsd) / position.entryPriceUsd) * 100;
+          ((livePrice - active.entryPriceUsd) / active.entryPriceUsd) * 100;
 
-        if (pnlPct >= position.takeProfitPct) {
+        if (pnlPct >= active.takeProfitPct) {
+          tpBreachRef.current += 1;
+          slBreachRef.current = 0;
+          if (tpBreachRef.current < 2) {
+            setPosition((p) => (p ? { ...p, currentPriceUsd: livePrice } : null));
+            pushLog(
+              `TP threshold reached (+${pnlPct.toFixed(2)}%) — awaiting 2nd consecutive 8s confirmation tick…`,
+              "good"
+            );
+            return;
+          }
           setPosition((p) =>
             p
               ? {
@@ -288,10 +326,22 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           );
           setArmed(false);
           pushLog(
-            `TAKE PROFIT HIT (+${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Agent closed ${position.symbol} position.`,
+            active.mode === "live-jupiter"
+              ? `TAKE PROFIT CONFIRMED (+${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Sign your exit swap in Phantom/Solflare to realize profits.`
+              : `TAKE PROFIT CONFIRMED (+${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Paper agent closed ${active.symbol} position.`,
             "good"
           );
-        } else if (pnlPct <= -position.stopLossPct) {
+        } else if (pnlPct <= -active.stopLossPct) {
+          slBreachRef.current += 1;
+          tpBreachRef.current = 0;
+          if (slBreachRef.current < 2) {
+            setPosition((p) => (p ? { ...p, currentPriceUsd: livePrice } : null));
+            pushLog(
+              `SL threshold reached (${pnlPct.toFixed(2)}%) — awaiting 2nd consecutive 8s confirmation tick…`,
+              "warn"
+            );
+            return;
+          }
           setPosition((p) =>
             p
               ? {
@@ -304,13 +354,17 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           );
           setArmed(false);
           pushLog(
-            `STOP LOSS HIT (${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Agent exited ${position.symbol} to protect capital.`,
+            active.mode === "live-jupiter"
+              ? `STOP LOSS CONFIRMED (${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Sign your exit swap in Phantom/Solflare to protect capital.`
+              : `STOP LOSS CONFIRMED (${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Paper agent exited ${active.symbol} to protect capital.`,
             "warn"
           );
         } else {
+          tpBreachRef.current = 0;
+          slBreachRef.current = 0;
           setPosition((p) => (p ? { ...p, currentPriceUsd: livePrice } : null));
           pushLog(
-            `Live CoinGecko check (8s): ${position.symbol} ${fmtUsd(livePrice)} (${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}% PnL) — Holding.`,
+            `Live CoinGecko check (8s): ${active.symbol} ${fmtUsd(livePrice)} (${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}% PnL) — Holding.`,
             "info"
           );
         }
@@ -324,7 +378,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [armed, position, pushLog]);
+  }, [armed, position?.mint, position?.status, pushLog]);
 
   const pnlPct =
     position && position.entryPriceUsd > 0

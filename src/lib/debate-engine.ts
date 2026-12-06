@@ -644,13 +644,13 @@ export async function runAdversarialDebate(
   if (humanArgument?.role === "bull") {
     bull.claims.unshift({
       point: `Human Counsel (Bull): "${humanArgument.thesis}"`,
-      citationIds: ["price", "volume"],
+      citationIds: [],
       strength: "medium",
     });
   } else if (humanArgument?.role === "bear") {
     bear.claims.unshift({
       point: `Human Counsel (Bear): "${humanArgument.thesis}"`,
-      citationIds: ["price", "orderflow"],
+      citationIds: [],
       strength: "medium",
     });
   }
