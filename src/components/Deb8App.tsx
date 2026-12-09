@@ -60,7 +60,7 @@ type TabId = "court" | "scout" | "mcp";
 
 interface CrossExamEntry {
   id: string;
-  role: "bull" | "bear" | "risk";
+  role: "bull" | "bear" | "risk" | "quant";
   question: string;
   answer: string;
   citationIds: string[];
@@ -91,7 +91,7 @@ export function Deb8App() {
   );
 
   // Cross-examination state
-  const [targetRole, setTargetRole] = useState<"bull" | "bear" | "risk">("bull");
+  const [targetRole, setTargetRole] = useState<"bull" | "bear" | "risk" | "quant">("bull");
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [crossExams, setCrossExams] = useState<CrossExamEntry[]>([]);
@@ -871,7 +871,7 @@ export function Deb8App() {
                       </h3>
                     </div>
                     <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
-                      {(["bull", "bear", "risk"] as const).map((r) => (
+                      {(["bull", "bear", "risk", "quant"] as const).map((r) => (
                         <button
                           key={r}
                           type="button"

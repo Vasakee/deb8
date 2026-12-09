@@ -16,14 +16,14 @@ export async function POST(req: NextRequest) {
     const mint = String(body?.mint ?? clientEvidence?.mint ?? "").trim();
 
     if (
-      (role !== "bull" && role !== "bear" && role !== "risk") ||
+      (role !== "bull" && role !== "bear" && role !== "risk" && role !== "quant") ||
       !rawQuestion ||
       !BASE58_RE.test(mint)
     ) {
       return NextResponse.json(
         {
           error:
-            "role (bull|bear|risk), question (max 300 chars), and valid Solana mint are required.",
+            "role (bull|bear|risk|quant), question (max 300 chars), and valid Solana mint are required.",
         },
         { status: 400 }
       );

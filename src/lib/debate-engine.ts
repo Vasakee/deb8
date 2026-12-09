@@ -682,7 +682,7 @@ export async function runAdversarialDebate(
  * otherwise falls back to topic-aware grounded CoinGecko analysis across all roles.
  */
 export async function crossExamineAgentAsync(params: {
-  role: "bull" | "bear" | "risk";
+  role: "bull" | "bear" | "risk" | "quant";
   question: string;
   evidence: AssetEvidenceBundle;
 }): Promise<{
@@ -714,20 +714,62 @@ User question: "${question}"`;
 }
 
 export function crossExamineAgent(params: {
-  role: "bull" | "bear" | "risk";
+  role: "bull" | "bear" | "risk" | "quant";
   question: string;
   evidence: AssetEvidenceBundle;
 }): { answer: string; citationIds: string[] } {
   const { role, question, evidence: ev } = params;
   const q = question.toLowerCase();
+  const move24h =
+    ev.change24hPct !== null
+      ? `${ev.change24hPct >= 0 ? "+" : ""}${ev.change24hPct.toFixed(2)}%`
+      : "N/A";
+  const trend7d =
+    ev.change7dPct !== null
+      ? `${ev.change7dPct >= 0 ? "+" : ""}${ev.change7dPct.toFixed(2)}%`
+      : "N/A";
 
-  // Direct whale / freeze / authority answers for ALL roles
+  // 1. Direct dip / buy / entry / "why shouldn't I buy" answers for ALL 4 roles
+  if (
+    q.includes("dip") ||
+    q.includes("buy") ||
+    q.includes("entry") ||
+    q.includes("should") ||
+    q.includes("worth")
+  ) {
+    if (role === "bull") {
+      return {
+        answer: `Buying ${ev.symbol} at ${fmtUsd(ev.priceUsd)} (${move24h} 24h) is supported by ${fmtUsd(ev.liquidityUsd)} pool liquidity and ${fmtUsd(ev.volume24hUsd)} in 24h DEX volume. The main caveat even for bulls: current 24h order flow is ${ev.buys24h.toLocaleString()} buys vs ${ev.sells24h.toLocaleString()} sells (${ev.buySellRatio}x), so scaling in rather than apeing all at once is smarter.`,
+        citationIds: ["price", "change24h", "liquidity", "orderflow"],
+      };
+    }
+    if (role === "bear") {
+      return {
+        answer: `Here is why I would hold off buying ${ev.symbol} here: at ${fmtUsd(ev.priceUsd)} (${move24h} 24h, ${trend7d} 7d), sellers are currently printing ${ev.sells24h.toLocaleString()} trades against ${ev.buys24h.toLocaleString()} buys (${ev.buySellRatio}x). Catching a dip before buy/sell ratio flips above 1.0x risks riding another leg down.`,
+        citationIds: ["price", "change24h", "change7d", "orderflow"],
+      };
+    }
+    if (role === "quant") {
+      return {
+        answer: `Quant check on buying ${ev.symbol} at ${fmtUsd(ev.priceUsd)}: 24h turnover is ${ev.volumeToLiquidityRatio}x (${fmtUsd(ev.volume24hUsd)} vol / ${fmtUsd(ev.liquidityUsd)} liq), 7d trend is ${trend7d}, and 14d volatility is ${ev.volatilityPct !== null ? `${ev.volatilityPct}%` : "elevated"}. Statistically, wait for buy/sell ratio (${ev.buySellRatio}x) to clear 1.05x or size small with a tight stop-loss.`,
+        citationIds: ["price", "volume", "liquidity", "change7d", "orderflow"],
+      };
+    }
+    return {
+      answer: `From a Risk standpoint, buying ${ev.symbol} depends on hard safety gates: pool depth is ${fmtUsd(ev.liquidityUsd)}, pool age is ${ev.poolAgeDays !== null ? `${ev.poolAgeDays} days` : "unverified"}, and freeze authority is ${ev.freezeAuthorityActive ? "ACTIVE (do not buy)" : "Revoked"}. Keep single orders under ${fmtUsd(ev.liquidityUsd * 0.01)} to avoid slippage.`,
+      citationIds: ["liquidity", "age", "authorities"],
+    };
+  }
+
+  // 2. Direct whale / freeze / authority / rug answers for ALL 4 roles
   if (
     q.includes("whale") ||
     q.includes("freeze") ||
     q.includes("mint") ||
     q.includes("holder") ||
-    q.includes("rug")
+    q.includes("rug") ||
+    q.includes("scam") ||
+    q.includes("safe")
   ) {
     const holderText =
       ev.top10HolderPct !== null
@@ -743,8 +785,14 @@ export function crossExamineAgent(params: {
     }
     if (role === "bear") {
       return {
-        answer: `Even with ${authText}, ${holderText} — and any large wallet exiting into ${fmtUsd(ev.liquidityUsd)} pool liquidity can still trigger sharp downside slippage (24h move is ${ev.change24hPct !== null ? `${ev.change24hPct.toFixed(2)}%` : "N/A"}).`,
+        answer: `Even with ${authText}, ${holderText} — and any large wallet exiting into ${fmtUsd(ev.liquidityUsd)} pool liquidity can still trigger sharp downside slippage (24h move is ${move24h}).`,
         citationIds: ["authorities", "holders", "liquidity", "change24h"],
+      };
+    }
+    if (role === "quant") {
+      return {
+        answer: `Quant concentration check: ${holderText} against ${fmtUsd(ev.liquidityUsd)} in top-pool depth (${ev.volumeToLiquidityRatio}x daily turnover). ${ev.top10HolderPct !== null && ev.top10HolderPct > 35 ? "High top-10 concentration increases tail-risk variance." : "Distribution is within normal Solana range."}`,
+        citationIds: ["holders", "liquidity", "volume"],
       };
     }
     return {
@@ -753,19 +801,34 @@ export function crossExamineAgent(params: {
     };
   }
 
-  // Direct liquidity / slippage answers for ALL roles
-  if (q.includes("liq") || q.includes("slip") || q.includes("sell") || q.includes("depth")) {
+  // 3. Direct liquidity / slippage / exit answers for ALL 4 roles
+  if (
+    q.includes("liq") ||
+    q.includes("slip") ||
+    q.includes("sell") ||
+    q.includes("depth") ||
+    q.includes("exit") ||
+    q.includes("profit")
+  ) {
     const maxSafeSwap = fmtUsd(ev.liquidityUsd * 0.01);
     return {
-      answer: `${role === "bear" ? "Bear view:" : role === "bull" ? "Bull view:" : "Risk view:"} ${ev.symbol}'s top pool holds ${fmtUsd(ev.liquidityUsd)} with ${fmtUsd(ev.volume24hUsd)} in 24h volume (${ev.volumeToLiquidityRatio}x turnover). Keeping single orders below ${maxSafeSwap} (~1% of pool) limits price impact.`,
+      answer: `${role.toUpperCase()} view: ${ev.symbol}'s top pool holds ${fmtUsd(ev.liquidityUsd)} with ${fmtUsd(ev.volume24hUsd)} in 24h volume (${ev.volumeToLiquidityRatio}x turnover). Keeping single swaps below ${maxSafeSwap} (~1% of pool) keeps slippage tight on both entry and take-profit exits.`,
       citationIds: ["liquidity", "volume"],
     };
   }
 
+  // 4. Role-specific default with full live CoinGecko metrics
   if (role === "bull") {
     return {
-      answer: `At ${fmtUsd(ev.priceUsd)}, the upside case for ${ev.symbol} rests on ${fmtUsd(ev.liquidityUsd)} liquidity, ${fmtUsd(ev.volume24hUsd)} 24h DEX volume, and ${ev.buys24h.toLocaleString()} daily buys vs ${ev.sells24h.toLocaleString()} sells (${ev.buySellRatio}x).`,
+      answer: `At ${fmtUsd(ev.priceUsd)} (${move24h} 24h), the Bull case for ${ev.symbol} rests on ${fmtUsd(ev.liquidityUsd)} liquidity, ${fmtUsd(ev.volume24hUsd)} 24h DEX volume, and ${ev.buys24h.toLocaleString()} daily buys vs ${ev.sells24h.toLocaleString()} sells (${ev.buySellRatio}x).`,
       citationIds: ["price", "liquidity", "volume", "orderflow"],
+    };
+  }
+
+  if (role === "quant") {
+    return {
+      answer: `Quant summary for ${ev.symbol}: price ${fmtUsd(ev.priceUsd)}, 7d trend ${trend7d}, turnover ${ev.volumeToLiquidityRatio}x, buy/sell ratio ${ev.buySellRatio}x, and 14d volatility ${ev.volatilityPct !== null ? `${ev.volatilityPct}%` : "N/A"}.`,
+      citationIds: ["price", "change7d", "volume", "orderflow"],
     };
   }
 
@@ -777,7 +840,7 @@ export function crossExamineAgent(params: {
   }
 
   return {
-    answer: `At ${fmtUsd(ev.priceUsd)} (${ev.change24hPct !== null ? `${ev.change24hPct.toFixed(2)}% 24h` : "N/A"}), ${ev.symbol} faces ${ev.sells24h.toLocaleString()} daily sells against ${fmtUsd(ev.liquidityUsd)} pool depth and ${ev.volatilityPct !== null ? `${ev.volatilityPct}% 14d volatility` : "elevated Solana beta"}.`,
+    answer: `At ${fmtUsd(ev.priceUsd)} (${move24h} 24h, ${trend7d} 7d), ${ev.symbol} faces ${ev.sells24h.toLocaleString()} daily sells against ${fmtUsd(ev.liquidityUsd)} pool depth and ${ev.volatilityPct !== null ? `${ev.volatilityPct}% 14d volatility` : "elevated Solana beta"}.`,
     citationIds: ["price", "change24h", "orderflow", "liquidity"],
   };
 }
