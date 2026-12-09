@@ -755,8 +755,9 @@ export function crossExamineAgent(params: {
         citationIds: ["price", "volume", "liquidity", "change7d", "orderflow"],
       };
     }
+    const freezeRisk = ev.freezeAuthorityActive && !ev.isCanonical;
     return {
-      answer: `From a Risk standpoint, buying ${ev.symbol} depends on hard safety gates: pool depth is ${fmtUsd(ev.liquidityUsd)}, pool age is ${ev.poolAgeDays !== null ? `${ev.poolAgeDays} days` : "unverified"}, and freeze authority is ${ev.freezeAuthorityActive ? "ACTIVE (do not buy)" : "Revoked"}. Keep single orders under ${fmtUsd(ev.liquidityUsd * 0.01)} to avoid slippage.`,
+      answer: `From a Risk standpoint, buying ${ev.symbol} depends on hard safety gates: pool depth is ${fmtUsd(ev.liquidityUsd)}, pool age is ${ev.poolAgeDays !== null ? `${ev.poolAgeDays} days` : "unverified"}, and freeze authority is ${freezeRisk ? "ACTIVE (do not buy)" : ev.isCanonical ? "Verified Canonical Asset (Safe)" : "Revoked"}. Keep single orders under ${fmtUsd(ev.liquidityUsd * 0.01)} to avoid slippage.`,
       citationIds: ["liquidity", "age", "authorities"],
     };
   }
