@@ -123,6 +123,7 @@ export function Deb8App() {
   const [mcpRunning, setMcpRunning] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [showPanelConfig, setShowPanelConfig] = useState(false);
 
   useEffect(() => {
     try {
@@ -355,40 +356,33 @@ export function Deb8App() {
     session?.evidence.citations.find((c) => c.id === id);
 
   return (
-    <div
-      className="flex min-h-screen flex-col overflow-x-hidden bg-[#F1F5F9] text-slate-900"
-      style={{
-        backgroundImage:
-          "radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px)",
-        backgroundSize: "20px 20px",
-      }}
-    >
-      {/* Crisp Editorial Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-3.5 py-2.5 sm:px-6 sm:py-3">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#F6F7F9] text-slate-900">
+      {/* Sleek Glass Editorial Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex shrink-0 items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icon.svg"
               alt="deb8"
-              className="size-8 rounded-xl shadow-xs sm:size-9"
+              className="size-9 rounded-xl shadow-xs"
             />
             <div className="leading-tight whitespace-nowrap">
               <span className="block text-base font-black tracking-tight text-slate-950 sm:text-lg">
                 deb<span className="text-emerald-600">8</span>
               </span>
               <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
-                Adversarial AI Research Court
+                Solana AI Research Court
               </span>
             </div>
           </div>
 
-          <nav className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 md:flex">
+          <nav className="hidden items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100/80 p-1 md:flex">
             {[
               { id: "court" as const, label: "Courtroom", icon: Gavel },
-              { id: "scout" as const, label: "Autonomous Scout", icon: Radar },
+              { id: "scout" as const, label: "Auto Scout", icon: Radar },
               { id: "wallet" as const, label: "Smart Money", icon: Wallet },
-              { id: "mcp" as const, label: "MCP Server", icon: Terminal },
+              { id: "mcp" as const, label: "MCP API", icon: Terminal },
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -402,10 +396,10 @@ export function Deb8App() {
                       runAutonomousScout();
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
                     active
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:bg-white hover:text-slate-900"
+                      ? "bg-slate-950 text-white shadow-xs"
+                      : "text-slate-600 hover:bg-white/80 hover:text-slate-950"
                   }`}
                 >
                   <Icon className="size-3.5" />
@@ -420,7 +414,7 @@ export function Deb8App() {
               type="button"
               onClick={() => setTourOpen(true)}
               title="Platform Guide & Tour"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-950"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-950"
             >
               <HelpCircle className="size-3.5 text-emerald-600" />
               <span className="hidden sm:inline">How it Works</span>
@@ -433,146 +427,178 @@ export function Deb8App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-4 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-9">
         {/* ================= COURTROOM TAB ================= */}
         {tab === "court" && (
-          <div className="space-y-6">
-            {/* Search & Preset Assets */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <h1 className="text-xl font-bold tracking-tight text-slate-950">
-                    Adversarial Multi-Agent Market Debate
+          <div className="space-y-7">
+            {/* Sleek Executive Command Hero */}
+            <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_16px_rgba(15,23,42,0.04)] sm:p-8">
+              <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                <div className="max-w-2xl">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-800">
+                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                    Live CoinGecko Analyst API · Solana Devnet Verdicts
+                  </span>
+                  <h1 className="mt-3 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                    Don&apos;t trust one AI. Put every Solana token on trial.
                   </h1>
-                  <p className="mt-0.5 text-sm text-slate-600">
-                    Bull, Bear, Risk, and Judge agents independently investigate
-                    any Solana token — every claim strictly cited to live
-                    CoinGecko API data.
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+                    Bull, Bear, Risk, and Quant agents debate live on-chain
+                    data, rebut each other, and let an impartial Judge rule{" "}
+                    <span className="font-semibold text-slate-800">
+                      BUY, WATCH, or AVOID
+                    </span>
+                    .
                   </p>
                 </div>
                 {session && (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-600">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-mono text-[11px] text-slate-500">
                     <Activity className="size-3.5 text-emerald-600" />
-                    {session.evidence.dataSource} · {session.reasoningMode}
+                    {session.evidence.dataSource}
                   </span>
                 )}
               </div>
 
+              {/* Clean Rounded-Full Command Search Bar */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   runDebate(mintInput);
                 }}
-                className="mt-4 flex flex-col gap-2 sm:flex-row"
+                className="mt-5 flex flex-col gap-2.5 sm:flex-row"
               >
-                <input
-                  type="text"
-                  value={mintInput}
-                  onChange={(e) => setMintInput(e.target.value)}
-                  placeholder="Paste any Solana token mint address…"
-                  className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
-                />
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={mintInput}
+                    onChange={(e) => setMintInput(e.target.value)}
+                    placeholder="Paste any Solana token mint address…"
+                    className="w-full rounded-full border border-slate-200 bg-slate-50/80 py-3 pr-4 pl-11 font-mono text-xs text-slate-900 outline-none transition focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-950 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-slate-950 px-6 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  <Search className="size-3.5" />
-                  {loading ? "Convening Agents…" : "Run Debate"}
+                  <Gavel className="size-3.5 text-emerald-400" />
+                  {loading ? "Convening Court…" : "Convene Court"}
                 </button>
               </form>
 
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-slate-400">Presets:</span>
-                {PRESET_ASSETS.map((p) => (
-                  <button
-                    key={p.mint}
-                    type="button"
-                    onClick={() => {
-                      setMintInput(p.mint);
-                      runDebate(p.mint);
-                    }}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                      mintInput === p.mint
-                        ? "bg-slate-900 text-white"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* User-Configurable Agent Panel + Human Counsel */}
-              <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 lg:flex-row lg:items-center lg:justify-between">
+              {/* Preset Pills + Collapsible Panel Config Toggle */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-semibold text-slate-500">
-                    Panel Agents:
+                  <span className="text-xs font-medium text-slate-400">
+                    Try:
                   </span>
-                  {(
-                    [
-                      { id: "bull", label: "Bull" },
-                      { id: "bear", label: "Bear" },
-                      { id: "risk", label: "Risk" },
-                      { id: "quant", label: "Quant" },
-                    ] as const
-                  ).map((ag) => {
-                    const active = selectedAgents.includes(ag.id);
-                    return (
-                      <button
-                        key={ag.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedAgents((prev) => {
-                            if (prev.includes(ag.id)) {
-                              return prev.length > 1
-                                ? prev.filter((x) => x !== ag.id)
-                                : prev;
-                            }
-                            return [...prev, ag.id];
-                          });
-                        }}
-                        className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
-                          active
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                        }`}
-                      >
-                        {active ? "✓ " : "+ "}
-                        {ag.label}
-                      </button>
-                    );
-                  })}
+                  {PRESET_ASSETS.map((p) => (
+                    <button
+                      key={p.mint}
+                      type="button"
+                      onClick={() => {
+                        setMintInput(p.mint);
+                        runDebate(p.mint);
+                      }}
+                      className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                        mintInput === p.mint
+                          ? "bg-slate-950 text-white shadow-2xs"
+                          : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-500">
-                    Your Role:
+                <button
+                  type="button"
+                  onClick={() => setShowPanelConfig((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                >
+                  <span>
+                    Panel: {selectedAgents.length} Agents
+                    {humanRole !== "none" ? ` · Human ${humanRole.toUpperCase()}` : ""}
                   </span>
-                  <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
+                  <span className="text-[10px] text-slate-400">
+                    {showPanelConfig ? "▲" : "▼"}
+                  </span>
+                </button>
+              </div>
+
+              {/* Collapsible User-Configurable Agent Panel + Human Counsel */}
+              {showPanelConfig && (
+                <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-slate-500">
+                      Panel Agents:
+                    </span>
                     {(
                       [
-                        { id: "none", label: "Observer" },
-                        { id: "bull", label: "Argue Bull" },
-                        { id: "bear", label: "Argue Bear" },
+                        { id: "bull", label: "Bull" },
+                        { id: "bear", label: "Bear" },
+                        { id: "risk", label: "Risk" },
+                        { id: "quant", label: "Quant" },
                       ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setHumanRole(opt.id)}
-                        className={`rounded px-2.5 py-1 transition ${
-                          humanRole === opt.id
-                            ? "bg-slate-900 text-white"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                    ).map((ag) => {
+                      const active = selectedAgents.includes(ag.id);
+                      return (
+                        <button
+                          key={ag.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedAgents((prev) => {
+                              if (prev.includes(ag.id)) {
+                                return prev.length > 1
+                                  ? prev.filter((x) => x !== ag.id)
+                                  : prev;
+                              }
+                              return [...prev, ag.id];
+                            });
+                          }}
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                            active
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {ag.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-500">
+                      Your Role:
+                    </span>
+                    <div className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 text-xs font-semibold">
+                      {(
+                        [
+                          { id: "none", label: "Observer" },
+                          { id: "bull", label: "Argue Bull" },
+                          { id: "bear", label: "Argue Bear" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setHumanRole(opt.id)}
+                          className={`rounded-full px-3 py-1 transition ${
+                            humanRole === opt.id
+                              ? "bg-slate-900 text-white"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {humanRole !== "none" && (
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
