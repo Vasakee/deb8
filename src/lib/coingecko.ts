@@ -510,3 +510,208 @@ export async function fetchTrendingSolanaCandidates(
 
   return out;
 }
+
+export interface WalletHoldingIntel {
+  mint: string;
+  symbol: string;
+  name: string;
+  balance: number;
+  priceUsd: number;
+  valueUsd: number;
+  change24hPct: number | null;
+  poolReserveUsd: number;
+  safety: "safe" | "caution" | "risk";
+}
+
+export interface WalletTradeIntel {
+  side: "buy" | "sell";
+  tokenSymbol: string;
+  tokenMint: string;
+  volumeUsd: number;
+  timestamp: string;
+}
+
+export interface SolanaWalletIntelligence {
+  address: string;
+  totalValueUsd: number;
+  totalHoldings: number;
+  realizedPnlUsd: number;
+  unrealizedPnlUsd: number;
+  smartMoneyScore: number;
+  classification:
+    | "Smart Money"
+    | "Disciplined Holder"
+    | "High-Risk Degen"
+    | "Fresh Wallet";
+  summary: string;
+  safeLiquidityPct: number;
+  holdings: WalletHoldingIntel[];
+  recentTrades: WalletTradeIntel[];
+  checkedAt: string;
+}
+
+const SOL_MINT_ADDR = "So11111111111111111111111111111111111111112";
+
+export async function fetchSolanaWalletIntelligence(
+  address: string
+): Promise<SolanaWalletIntelligence> {
+  const [balRes, pnlRes, tradesRes] = await Promise.allSettled([
+    cgFetch<{
+      data?: {
+        attributes?: {
+          total_value_usd?: string;
+          total_holdings?: number;
+          balances?: Array<{
+            address?: string;
+            token_type?: string;
+            name?: string;
+            symbol?: string;
+            balance?: string;
+            price_usd?: string;
+            value_usd?: string;
+            h24_price_change_percentage?: string;
+            total_reserve_in_usd?: string;
+          }>;
+        };
+      };
+    }>(`/onchain/wallets/${encodeURIComponent(address)}/balances?networks=solana`, 30),
+    cgFetch<{
+      data?: {
+        attributes?: {
+          total_realized_pnl_usd?: number;
+          total_unrealized_pnl_usd?: number;
+        };
+      };
+    }>(`/onchain/wallets/${encodeURIComponent(address)}/pnl?networks=solana`, 60),
+    cgFetch<{
+      data?: Array<{
+        attributes?: {
+          kind?: string;
+          volume_in_usd?: string;
+          block_timestamp?: string;
+          to_token_address?: string;
+          from_token_address?: string;
+          to_token_symbol?: string;
+          from_token_symbol?: string;
+        };
+      }>;
+    }>(`/onchain/networks/solana/wallets/${encodeURIComponent(address)}/trades`, 60),
+  ]);
+
+  const balAttrs =
+    balRes.status === "fulfilled" ? balRes.value.data?.data?.attributes : undefined;
+  if (!balAttrs) {
+    throw new Error("Could not fetch Solana wallet data from CoinGecko API");
+  }
+
+  const pnlAttrs =
+    pnlRes.status === "fulfilled" ? pnlRes.value.data?.data?.attributes : undefined;
+  const rawTrades =
+    tradesRes.status === "fulfilled" ? tradesRes.value.data?.data ?? [] : [];
+
+  const holdings: WalletHoldingIntel[] = (balAttrs.balances ?? [])
+    .map((b) => {
+      const isNative =
+        b.token_type === "native" ||
+        b.address === "11111111111111111111111111111111";
+      const mint = isNative ? SOL_MINT_ADDR : (b.address ?? "");
+      const balance = num(b.balance) ?? 0;
+      const priceUsd = num(b.price_usd) ?? 0;
+      const valueUsd = num(b.value_usd) ?? balance * priceUsd;
+      const poolReserveUsd = num(b.total_reserve_in_usd) ?? 0;
+      const isMajor =
+        isNative ||
+        mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" ||
+        mint === "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+      const safety: "safe" | "caution" | "risk" =
+        isMajor || poolReserveUsd >= 500_000
+          ? "safe"
+          : poolReserveUsd >= 50_000
+          ? "caution"
+          : "risk";
+
+      return {
+        mint,
+        symbol: (b.symbol || "TOKEN").toUpperCase(),
+        name: b.name || b.symbol || "Solana Token",
+        balance,
+        priceUsd,
+        valueUsd,
+        change24hPct: num(b.h24_price_change_percentage),
+        poolReserveUsd,
+        safety,
+      };
+    })
+    .filter((h) => h.balance > 0 && h.mint)
+    .sort((a, b) => b.valueUsd - a.valueUsd)
+    .slice(0, 12);
+
+  const totalValueUsd =
+    num(balAttrs.total_value_usd) ??
+    holdings.reduce((s, h) => s + h.valueUsd, 0);
+  const realizedPnlUsd = Number(pnlAttrs?.total_realized_pnl_usd ?? 0) || 0;
+  const unrealizedPnlUsd = Number(pnlAttrs?.total_unrealized_pnl_usd ?? 0) || 0;
+
+  const safeUsd = holdings
+    .filter((h) => h.safety === "safe")
+    .reduce((s, h) => s + h.valueUsd, 0);
+  const denom = holdings.reduce((s, h) => s + h.valueUsd, 0) || 1;
+  const safeLiquidityPct = Math.round((safeUsd / denom) * 100);
+
+  let smartMoneyScore = 50;
+  if (safeLiquidityPct >= 80) smartMoneyScore += 22;
+  else if (safeLiquidityPct >= 50) smartMoneyScore += 10;
+  else smartMoneyScore -= 15;
+  if (realizedPnlUsd > 500) smartMoneyScore += 18;
+  else if (realizedPnlUsd > 0) smartMoneyScore += 8;
+  else if (realizedPnlUsd < -500) smartMoneyScore -= 12;
+  if (totalValueUsd >= 1000) smartMoneyScore += 8;
+  smartMoneyScore = Math.max(15, Math.min(98, smartMoneyScore));
+
+  let classification: SolanaWalletIntelligence["classification"] =
+    "Disciplined Holder";
+  let summary = `${safeLiquidityPct}% of tracked value sits in deep Solana pools ($500K+ reserve). Click any holding below to convene a 4-agent courtroom trial.`;
+  if (totalValueUsd < 1) {
+    classification = "Fresh Wallet";
+    summary =
+      "Starter Solana wallet with under $1 tracked on mainnet and zero risky long-tail exposure.";
+  } else if (realizedPnlUsd > 250 && safeLiquidityPct >= 65) {
+    classification = "Smart Money";
+    summary = `Profitable Solana wallet (+${fmtUsd(realizedPnlUsd)} realized PnL) with ${safeLiquidityPct}% liquidity discipline across established markets.`;
+  } else if (safeLiquidityPct < 45) {
+    classification = "High-Risk Degen";
+    summary = `Over half of tracked value sits in thin long-tail pools (${safeLiquidityPct}% safe liquidity). Audit each holding in the Courtroom before copying trades.`;
+  }
+
+  const recentTrades: WalletTradeIntel[] = rawTrades
+    .slice(0, 6)
+    .map((t) => {
+      const a = t.attributes;
+      const isBuy = (a?.kind || "").toLowerCase() !== "sell";
+      return {
+        side: isBuy ? ("buy" as const) : ("sell" as const),
+        tokenSymbol: (
+          (isBuy ? a?.to_token_symbol : a?.from_token_symbol) || "TOKEN"
+        ).toUpperCase(),
+        tokenMint:
+          (isBuy ? a?.to_token_address : a?.from_token_address) || SOL_MINT_ADDR,
+        volumeUsd: num(a?.volume_in_usd) ?? 0,
+        timestamp: a?.block_timestamp || new Date().toISOString(),
+      };
+    });
+
+  return {
+    address,
+    totalValueUsd,
+    totalHoldings: balAttrs.total_holdings ?? holdings.length,
+    realizedPnlUsd,
+    unrealizedPnlUsd,
+    smartMoneyScore,
+    classification,
+    summary,
+    safeLiquidityPct,
+    holdings,
+    recentTrades,
+    checkedAt: new Date().toISOString(),
+  };
+}

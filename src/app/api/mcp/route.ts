@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   collectAssetEvidence,
+  fetchSolanaWalletIntelligence,
   fetchTrendingSolanaCandidates,
 } from "@/lib/coingecko";
 import { runAdversarialDebate } from "@/lib/debate-engine";
@@ -41,6 +42,21 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {},
+    },
+  },
+  {
+    name: "deb8_analyze_wallet",
+    description:
+      "Analyze any Solana wallet using CoinGecko's Solana Wallet Data API (balances, pool liquidity reserves, realized/unrealized PnL, and Smart Money classification).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Solana wallet public address (Base58)",
+        },
+      },
+      required: ["address"],
     },
   },
 ];
@@ -179,6 +195,39 @@ export async function POST(req: NextRequest) {
                     null,
                     2
                   ),
+                },
+              ],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
+
+      if (toolName === "deb8_analyze_wallet") {
+        const address = String(args?.address ?? "").trim();
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+          return NextResponse.json(
+            {
+              jsonrpc: "2.0",
+              id,
+              error: {
+                code: -32602,
+                message: "Valid Base58 Solana wallet address is required",
+              },
+            },
+            { status: 400, headers: CORS_HEADERS }
+          );
+        }
+        const intel = await fetchSolanaWalletIntelligence(address);
+        return NextResponse.json(
+          {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify(intel, null, 2),
                 },
               ],
             },

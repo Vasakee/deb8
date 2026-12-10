@@ -20,6 +20,7 @@ import {
   Terminal,
   TrendingDown,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import {
@@ -38,6 +39,7 @@ import {
 } from "@/lib/verdict-program";
 import { AutoPilotPanel } from "./AutoPilotPanel";
 import { DemoTourModal } from "./DemoTourModal";
+import { SmartMoneyTab } from "./SmartMoneyTab";
 
 const WalletMultiButton = dynamic(
   async () =>
@@ -56,7 +58,12 @@ const PRESET_ASSETS = [
   { label: "SOL", mint: SOL_MINT },
 ];
 
-type TabId = "court" | "scout" | "mcp";
+type TabId = "court" | "scout" | "wallet" | "mcp";
+
+type EnrichedVerdictRecord = OnChainVerdictRecord & {
+  livePriceUsd?: number | null;
+  pnlSinceCallPct?: number | null;
+};
 
 interface CrossExamEntry {
   id: string;
@@ -81,9 +88,9 @@ export function Deb8App() {
   const [humanRole, setHumanRole] = useState<"none" | "bull" | "bear">("none");
   const [humanThesis, setHumanThesis] = useState("");
   const [session, setSession] = useState<DebateSession | null>(null);
-  const [onChainVerdicts, setOnChainVerdicts] = useState<OnChainVerdictRecord[]>(
-    []
-  );
+  const [onChainVerdicts, setOnChainVerdicts] = useState<
+    EnrichedVerdictRecord[]
+  >([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [highlightedCitation, setHighlightedCitation] = useState<string | null>(
@@ -380,6 +387,7 @@ export function Deb8App() {
             {[
               { id: "court" as const, label: "Courtroom", icon: Gavel },
               { id: "scout" as const, label: "Autonomous Scout", icon: Radar },
+              { id: "wallet" as const, label: "Smart Money", icon: Wallet },
               { id: "mcp" as const, label: "MCP Server", icon: Terminal },
             ].map((item) => {
               const Icon = item.icon;
@@ -861,6 +869,45 @@ export function Deb8App() {
                   <AutoPilotPanel session={session} />
                 </section>
 
+                {/* ROUND 2: CROSS-AGENT REBUTTALS & DECISIVE RULING */}
+                {session.rebuttals && (
+                  <section className="rounded-xl border border-slate-200 bg-white p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Gavel className="size-4 text-emerald-700" />
+                        <h3 className="text-sm font-bold text-slate-950">
+                          Round 2 · Cross-Agent Rebuttals
+                        </h3>
+                      </div>
+                      <span className="rounded-md bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-400 uppercase">
+                        Prevailing: {session.rebuttals.winningArgument}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs leading-relaxed text-slate-800">
+                        <p className="mb-1 font-bold text-emerald-800">
+                          Bull Rebuttal to Bear
+                        </p>
+                        {session.rebuttals.bullRebutsBear}
+                      </div>
+                      <div className="rounded-lg border border-rose-200 bg-rose-50/50 p-3.5 text-xs leading-relaxed text-slate-800">
+                        <p className="mb-1 font-bold text-rose-800">
+                          Bear Rebuttal to Bull
+                        </p>
+                        {session.rebuttals.bearRebutsBull}
+                      </div>
+                    </div>
+
+                    <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+                      <strong className="text-slate-950">
+                        Judge&apos;s Decisive Factor:
+                      </strong>{" "}
+                      {session.rebuttals.decisiveFactor}
+                    </p>
+                  </section>
+                )}
+
                 {/* INTERACTIVE CROSS-EXAMINATION */}
                 <section className="rounded-xl border border-slate-200 bg-white p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1033,10 +1080,25 @@ export function Deb8App() {
                               </span>{" "}
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold">
                                 {rec.verdict} {rec.conviction}%
-                              </span>
+                              </span>{" "}
+                              {typeof rec.pnlSinceCallPct === "number" && (
+                                <span
+                                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                                    rec.pnlSinceCallPct >= 0
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : "bg-rose-50 text-rose-700"
+                                  }`}
+                                >
+                                  {rec.pnlSinceCallPct >= 0 ? "+" : ""}
+                                  {rec.pnlSinceCallPct}% live
+                                </span>
+                              )}
                               <p className="font-mono text-[10px] text-slate-500">
-                                Call price: {fmtUsd(rec.priceUsdAtCall)} · SHA:{" "}
-                                {rec.evidenceHash.slice(0, 10)}…
+                                Call: {fmtUsd(rec.priceUsdAtCall)}
+                                {rec.livePriceUsd
+                                  ? ` → Now: ${fmtUsd(rec.livePriceUsd)}`
+                                  : ""}{" "}
+                                · SHA: {rec.evidenceHash.slice(0, 10)}…
                               </p>
                             </div>
                             <a
@@ -1194,6 +1256,18 @@ export function Deb8App() {
           </div>
         )}
 
+        {/* ================= SMART MONEY TAB ================= */}
+        {tab === "wallet" && (
+          <SmartMoneyTab
+            onDebateMint={(mint) => {
+              setMintInput(mint);
+              setTab("court");
+              runDebate(mint);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        )}
+
         {/* ================= MCP SERVER TAB ================= */}
         {tab === "mcp" && (
           <div className="space-y-5">
@@ -1287,11 +1361,12 @@ export function Deb8App() {
       {/* Fixed Bottom Mobile Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 gap-1.5 border-t border-slate-200 bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 gap-1 border-t border-slate-200 bg-white/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
       >
         {[
           { id: "court" as const, label: "Courtroom", icon: Gavel },
           { id: "scout" as const, label: "Auto Scout", icon: Radar },
+          { id: "wallet" as const, label: "Smart Money", icon: Wallet },
           { id: "mcp" as const, label: "MCP API", icon: Terminal },
         ].map((item) => {
           const Icon = item.icon;

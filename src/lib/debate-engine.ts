@@ -46,6 +46,13 @@ export interface DebateOptions {
   humanThesis?: string;
 }
 
+export interface CrossAgentRebuttals {
+  bullRebutsBear: string;
+  bearRebutsBull: string;
+  winningArgument: "bull" | "bear" | "risk";
+  decisiveFactor: string;
+}
+
 export interface DebateSession {
   id: string;
   evidence: AssetEvidenceBundle;
@@ -54,6 +61,7 @@ export interface DebateSession {
   bear: AgentBrief;
   risk: AgentBrief;
   quant: AgentBrief;
+  rebuttals: CrossAgentRebuttals;
   humanArgument?: { role: "bull" | "bear"; thesis: string } | null;
   judge: JudgeDecision;
   reasoningMode: "llm-grounded" | "deterministic-grounded";
@@ -660,6 +668,25 @@ export async function runAdversarialDebate(
     judge.rationale = `${judge.rationale} Human ${humanArgument.role.toUpperCase()} counsel argument was entered into the record and weighed against live CoinGecko data.`;
   }
 
+  const bullTop = bull.claims[0]?.point ?? bull.summary;
+  const bearTop = bear.claims[0]?.point ?? bear.summary;
+  const rebuttals: CrossAgentRebuttals = {
+    bullRebutsBear: `Bull counters Bear's concern ("${bearTop.slice(0, 72)}…"): ${evidence.symbol} still commands ${fmtUsd(evidence.liquidityUsd)} in pool depth and ${fmtUsd(evidence.volume24hUsd)} in 24h DEX volume (${evidence.volumeToLiquidityRatio}x turnover), giving disciplined buyers real exit liquidity.`,
+    bearRebutsBull: `Bear counters Bull's thesis ("${bullTop.slice(0, 72)}…"): live order flow prints ${evidence.sells24h.toLocaleString()} sells vs ${evidence.buys24h.toLocaleString()} buys (${evidence.buySellRatio}x) with ${evidence.change7dPct !== null ? `${evidence.change7dPct.toFixed(2)}% 7d move` : "elevated Solana volatility"} — upside momentum isn't confirmed yet.`,
+    winningArgument:
+      clearance === "BLOCK"
+        ? "risk"
+        : judge.verdict === "BUY"
+        ? "bull"
+        : "bear",
+    decisiveFactor:
+      clearance === "BLOCK"
+        ? `Risk Agent hard safety veto (${fmtUsd(evidence.liquidityUsd)} pool / authority check)`
+        : judge.verdict === "BUY"
+        ? `Bull prevailed on ${fmtUsd(evidence.liquidityUsd)} liquidity + ${fmtUsd(evidence.volume24hUsd)} 24h demand`
+        : `Bear & Risk caution prevailed on ${evidence.buySellRatio}x buy/sell flow and ${evidence.change24hPct !== null ? `${evidence.change24hPct.toFixed(2)}% 24h` : "market"} pressure`,
+  };
+
   const baseSession: DebateSession = {
     id: `deb8-${evidence.symbol.toLowerCase()}-${Date.now().toString(36)}`,
     evidence,
@@ -668,6 +695,7 @@ export async function runAdversarialDebate(
     bear,
     risk,
     quant,
+    rebuttals,
     humanArgument,
     judge,
     reasoningMode: "deterministic-grounded",
