@@ -22,7 +22,7 @@ body {
 .deb8-wallet .wallet-adapter-button-trigger {
   height: 34px !important;
   padding: 0 12px !important;
-  border-radius: 8px !important;
+  border-radius: 9999px !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   background-color: #0f172a !important;
@@ -43,4 +43,132 @@ body {
     padding: 0 10px !important;
     font-size: 11px !important;
   }
+}
+
+/* ============================================================
+   deb8 Midnight Obsidian Dark Mode ([data-theme="dark"])
+   ============================================================ */
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  background-color: #070b12 !important;
+  color: #f1f5f9 !important;
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] .deb8-shell {
+  background-color: #070b12 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] header,
+html[data-theme="dark"] footer,
+html[data-theme="dark"] nav[aria-label="Mobile navigation"] {
+  background-color: rgba(11, 17, 29, 0.92) !important;
+  border-color: #1e293b !important;
+}
+
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/85,
+html[data-theme="dark"] .bg-white\/95 {
+  background-color: #0f172a !important;
+}
+
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-slate-50\/70,
+html[data-theme="dark"] .bg-slate-50\/80,
+html[data-theme="dark"] .bg-slate-100,
+html[data-theme="dark"] .bg-slate-100\/80 {
+  background-color: #162033 !important;
+}
+
+html[data-theme="dark"] .bg-emerald-50,
+html[data-theme="dark"] .bg-emerald-50\/50 {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+
+html[data-theme="dark"] .bg-rose-50,
+html[data-theme="dark"] .bg-rose-50\/50 {
+  background-color: rgba(244, 63, 94, 0.12) !important;
+}
+
+html[data-theme="dark"] .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+}
+
+html[data-theme="dark"] .bg-sky-50 {
+  background-color: rgba(14, 165, 233, 0.12) !important;
+}
+
+html[data-theme="dark"] .border-slate-100,
+html[data-theme="dark"] .border-slate-200,
+html[data-theme="dark"] .border-slate-200\/80,
+html[data-theme="dark"] .border-slate-200\/90,
+html[data-theme="dark"] .border-slate-300 {
+  border-color: #1e293b !important;
+}
+
+html[data-theme="dark"] .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html[data-theme="dark"] .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.3) !important;
+}
+
+html[data-theme="dark"] .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+html[data-theme="dark"] .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b !important;
+}
+
+html[data-theme="dark"] .text-slate-950,
+html[data-theme="dark"] .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .text-slate-800,
+html[data-theme="dark"] .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .text-slate-600,
+html[data-theme="dark"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] .text-emerald-800,
+html[data-theme="dark"] .text-emerald-700 {
+  color: #34d399 !important;
+}
+
+html[data-theme="dark"] .text-rose-800,
+html[data-theme="dark"] .text-rose-700 {
+  color: #fb7185 !important;
+}
+
+html[data-theme="dark"] .text-amber-800,
+html[data-theme="dark"] .text-amber-700 {
+  color: #fbbf24 !important;
+}
+
+html[data-theme="dark"] .text-sky-800 {
+  color: #38bdf8 !important;
+}
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] textarea {
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .deb8-wallet .wallet-adapter-button,
+html[data-theme="dark"] .deb8-wallet .wallet-adapter-button-trigger {
+  background-color: #10b981 !important;
+  color: #020617 !important;
+}
+
+html[data-theme="dark"] .deb8-wallet .wallet-adapter-button:hover,
+html[data-theme="dark"] .deb8-wallet .wallet-adapter-button-trigger:hover {
+  background-color: #34d399 !important;
 }

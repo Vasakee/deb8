@@ -11,12 +11,14 @@ import {
   Gavel,
   HelpCircle,
   MessageSquare,
+  Moon,
   Radar,
   RefreshCw,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
+  Sun,
   Terminal,
   TrendingDown,
   TrendingUp,
@@ -124,6 +126,34 @@ export function Deb8App() {
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [showPanelConfig, setShowPanelConfig] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("deb8_theme");
+      const initial: "light" | "dark" =
+        saved === "dark" || saved === "light"
+          ? saved
+          : window.matchMedia?.("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+      setTheme(initial);
+      document.documentElement.setAttribute("data-theme", initial);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    const next: "light" | "dark" = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("deb8_theme", next);
+    } catch {
+      // ignore
+    }
+  };
 
   const closeTour = () => {
     setTourOpen(false);
@@ -346,7 +376,7 @@ export function Deb8App() {
     session?.evidence.citations.find((c) => c.id === id);
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#F5F6F8] text-slate-900">
+    <div className="deb8-shell flex min-h-screen flex-col overflow-x-hidden bg-[#F5F6F8] text-slate-900 transition-colors duration-200">
       {/* Sleek Glass Editorial Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -400,6 +430,23 @@ export function Deb8App() {
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={
+                theme === "dark"
+                  ? "Switch to Light Mode"
+                  : "Switch to Dark Mode"
+              }
+              aria-label="Toggle light and dark mode"
+              className="inline-flex size-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-950"
+            >
+              {theme === "dark" ? (
+                <Sun className="size-4 text-amber-400" />
+              ) : (
+                <Moon className="size-4 text-slate-700" />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setTourOpen(true)}
