@@ -40,7 +40,6 @@ import {
 import { AutoPilotPanel } from "./AutoPilotPanel";
 import { DemoTourModal } from "./DemoTourModal";
 import { SmartMoneyTab } from "./SmartMoneyTab";
-import { Deb8Landing } from "./Deb8Landing";
 
 const WalletMultiButton = dynamic(
   async () =>
@@ -78,7 +77,6 @@ export function Deb8App() {
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
 
-  const [showLanding, setShowLanding] = useState(true);
   const [tab, setTab] = useState<TabId>("court");
   const [mintInput, setMintInput] = useState(PRESET_ASSETS[0].mint);
   const [selectedAgents, setSelectedAgents] = useState<PanelAgentRole[]>([
@@ -347,34 +345,12 @@ export function Deb8App() {
   const citationById = (id: string) =>
     session?.evidence.citations.find((c) => c.id === id);
 
-  if (showLanding) {
-    return (
-      <Deb8Landing
-        onOpenApp={(targetTab = "court") => {
-          setTab(targetTab);
-          setShowLanding(false);
-          if (targetTab === "scout" && scoutSessions.length === 0) {
-            runAutonomousScout();
-          }
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
-      />
-    );
-  }
-
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#F6F7F9] text-slate-900">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#F5F6F8] text-slate-900">
       {/* Sleek Glass Editorial Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <button
-            type="button"
-            onClick={() => {
-              setShowLanding(true);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="flex shrink-0 items-center gap-2.5 text-left transition hover:opacity-80"
-          >
+          <div className="flex shrink-0 items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icon.svg"
@@ -389,7 +365,7 @@ export function Deb8App() {
                 Solana AI Research Court
               </span>
             </div>
-          </button>
+          </div>
 
           <nav className="hidden items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100/80 p-1 md:flex">
             {[
@@ -655,17 +631,17 @@ export function Deb8App() {
 
             {!loading && session && (
               <div className="space-y-6">
-                {/* JUDGE VERDICT BANNER */}
-                <section className="rounded-xl border border-slate-900 bg-slate-950 p-6 text-white">
-                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="space-y-2">
+                {/* EXECUTIVE JUDGE VERDICT BENCH */}
+                <section className="overflow-hidden rounded-3xl border border-slate-800 bg-[#090D16] p-6 text-white shadow-[0_12px_36px_rgba(9,13,22,0.16)] sm:p-7">
+                  <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="flex-1 space-y-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-200">
-                          <Gavel className="size-3" />
-                          JUDGE VERDICT
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-mono text-[11px] font-semibold text-slate-200">
+                          <Gavel className="size-3 text-emerald-400" />
+                          JUDGE RULING
                         </span>
                         <span
-                          className={`rounded px-2.5 py-0.5 font-mono text-xs font-bold ${
+                          className={`rounded-full px-3 py-1 font-mono text-xs font-black ${
                             session.judge.verdict === "BUY"
                               ? "bg-emerald-500 text-slate-950"
                               : session.judge.verdict === "WATCH"
@@ -677,27 +653,84 @@ export function Deb8App() {
                           CONVICTION
                         </span>
                         <span
-                          className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                          className={`rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold ${
                             session.judge.riskClearance === "PASS"
-                              ? "border-emerald-500/40 text-emerald-300"
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
                               : session.judge.riskClearance === "CAUTION"
-                              ? "border-amber-400/40 text-amber-300"
-                              : "border-rose-500/40 text-rose-300"
+                              ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
+                              : "border-rose-500/40 bg-rose-500/10 text-rose-300"
                           }`}
                         >
-                          RISK GATE: {session.judge.riskClearance}
+                          RISK: {session.judge.riskClearance}
                         </span>
                       </div>
 
-                      <h2 className="text-xl font-bold tracking-tight">
+                      <h2 className="text-2xl font-black tracking-tight text-white">
                         {session.judge.headline}
                       </h2>
                       <p className="max-w-3xl text-sm leading-relaxed text-slate-300">
                         {session.judge.rationale}
                       </p>
 
+                      {/* Conviction Meter + 4 Live Telemetry Tiles */}
+                      <div className="pt-1">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                          <span>Judge Conviction Meter</span>
+                          <span className="font-mono text-white">
+                            {session.judge.conviction} / 100
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              session.judge.verdict === "BUY"
+                                ? "bg-emerald-500"
+                                : session.judge.verdict === "WATCH"
+                                ? "bg-amber-400"
+                                : "bg-rose-500"
+                            }`}
+                            style={{ width: `${session.judge.conviction}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 pt-2 sm:grid-cols-4">
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                          <p className="text-[10px] font-semibold text-slate-400 uppercase">
+                            Spot Price
+                          </p>
+                          <p className="mt-0.5 font-mono text-sm font-bold text-white">
+                            {fmtUsd(session.evidence.priceUsd)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                          <p className="text-[10px] font-semibold text-slate-400 uppercase">
+                            Pool Liquidity
+                          </p>
+                          <p className="mt-0.5 font-mono text-sm font-bold text-white">
+                            {fmtUsd(session.evidence.liquidityUsd)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                          <p className="text-[10px] font-semibold text-slate-400 uppercase">
+                            24h Volume
+                          </p>
+                          <p className="mt-0.5 font-mono text-sm font-bold text-white">
+                            {fmtUsd(session.evidence.volume24hUsd)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                          <p className="text-[10px] font-semibold text-slate-400 uppercase">
+                            Buy/Sell Flow
+                          </p>
+                          <p className="mt-0.5 font-mono text-sm font-bold text-emerald-300">
+                            {session.evidence.buySellRatio}x
+                          </p>
+                        </div>
+                      </div>
+
                       {session.judge.struckClaims.length > 0 && (
-                        <div className="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-300">
+                        <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3.5 py-2.5 text-xs text-slate-300">
                           <strong className="text-amber-300">
                             Judge Struck Weak Claims:
                           </strong>{" "}
@@ -707,16 +740,15 @@ export function Deb8App() {
                     </div>
 
                     {/* Right: On-Chain Accountability & Execution */}
-                    <div className="flex shrink-0 flex-col gap-2 lg:w-72">
-                      <div className="rounded-lg border border-white/10 bg-white/5 p-3 font-mono text-[11px] text-slate-300">
+                    <div className="flex shrink-0 flex-col gap-2.5 lg:w-72">
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 font-mono text-[11px] text-slate-300">
                         <div className="flex justify-between">
                           <span className="text-slate-400">Asset</span>
-                          <span className="font-semibold text-white">
-                            {session.evidence.symbol} (
-                            {fmtUsd(session.evidence.priceUsd)})
+                          <span className="font-bold text-white">
+                            {session.evidence.symbol}
                           </span>
                         </div>
-                        <div className="mt-1 flex justify-between">
+                        <div className="mt-1.5 flex justify-between">
                           <span className="text-slate-400">SHA-256 Proof</span>
                           <span>
                             {session.evidence.evidenceHash.slice(0, 14)}…
@@ -728,7 +760,7 @@ export function Deb8App() {
                         type="button"
                         disabled={!publicKey || committing || Boolean(verdictTx)}
                         onClick={handleCommitVerdictOnChain}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-slate-100 disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-slate-100 disabled:opacity-50"
                       >
                         <ShieldCheck className="size-4 text-emerald-600" />
                         {verdictTx
