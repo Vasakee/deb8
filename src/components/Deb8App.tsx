@@ -40,6 +40,7 @@ import {
 import { AutoPilotPanel } from "./AutoPilotPanel";
 import { DemoTourModal } from "./DemoTourModal";
 import { SmartMoneyTab } from "./SmartMoneyTab";
+import { Deb8Landing } from "./Deb8Landing";
 
 const WalletMultiButton = dynamic(
   async () =>
@@ -77,6 +78,7 @@ export function Deb8App() {
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
 
+  const [showLanding, setShowLanding] = useState(true);
   const [tab, setTab] = useState<TabId>("court");
   const [mintInput, setMintInput] = useState(PRESET_ASSETS[0].mint);
   const [selectedAgents, setSelectedAgents] = useState<PanelAgentRole[]>([
@@ -124,16 +126,6 @@ export function Deb8App() {
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [showPanelConfig, setShowPanelConfig] = useState(false);
-
-  useEffect(() => {
-    try {
-      if (localStorage.getItem("deb8_tour_seen") !== "1") {
-        setTourOpen(true);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const closeTour = () => {
     setTourOpen(false);
@@ -355,12 +347,34 @@ export function Deb8App() {
   const citationById = (id: string) =>
     session?.evidence.citations.find((c) => c.id === id);
 
+  if (showLanding) {
+    return (
+      <Deb8Landing
+        onOpenApp={(targetTab = "court") => {
+          setTab(targetTab);
+          setShowLanding(false);
+          if (targetTab === "scout" && scoutSessions.length === 0) {
+            runAutonomousScout();
+          }
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#F6F7F9] text-slate-900">
       {/* Sleek Glass Editorial Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex shrink-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setShowLanding(true);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="flex shrink-0 items-center gap-2.5 text-left transition hover:opacity-80"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icon.svg"
@@ -375,7 +389,7 @@ export function Deb8App() {
                 Solana AI Research Court
               </span>
             </div>
-          </div>
+          </button>
 
           <nav className="hidden items-center gap-1 rounded-full border border-slate-200/90 bg-slate-100/80 p-1 md:flex">
             {[
