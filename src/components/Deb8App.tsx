@@ -103,6 +103,7 @@ export function Deb8App() {
   const [targetRole, setTargetRole] = useState<"bull" | "bear" | "risk" | "quant">("bull");
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
+  const [crossExamErr, setCrossExamErr] = useState<string | null>(null);
   const [crossExams, setCrossExams] = useState<CrossExamEntry[]>([]);
 
   // On-chain Verdict Commitment & Jupiter Swap
@@ -229,6 +230,7 @@ export function Deb8App() {
     const q = (customQ ?? question).trim();
     if (!q || !session || asking) return;
     setAsking(true);
+    setCrossExamErr(null);
     try {
       const res = await fetch("/api/debate/challenge", {
         method: "POST",
@@ -236,7 +238,7 @@ export function Deb8App() {
         body: JSON.stringify({
           role: targetRole,
           question: q,
-          evidence: session.evidence,
+          mint: session.evidence.mint,
         }),
       });
       const json = await res.json();
@@ -252,6 +254,10 @@ export function Deb8App() {
         ...prev,
       ]);
       if (!customQ) setQuestion("");
+    } catch (e) {
+      setCrossExamErr(
+        e instanceof Error ? e.message : "Could not reach agent."
+      );
     } finally {
       setAsking(false);
     }
@@ -1094,6 +1100,12 @@ export function Deb8App() {
                       </button>
                     ))}
                   </div>
+
+                  {crossExamErr && (
+                    <p className="mt-2 text-xs font-medium text-rose-600">
+                      {crossExamErr}
+                    </p>
+                  )}
 
                   {crossExams.length > 0 && (
                     <div className="mt-4 space-y-2.5">

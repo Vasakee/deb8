@@ -43,6 +43,7 @@ export async function cgFetch<T>(
 
   const res = await fetch(`${usePro ? PRO_BASE : PUBLIC_BASE}${path}`, {
     headers,
+    signal: AbortSignal.timeout(8000),
     next: { revalidate: ttlSeconds },
   });
 
@@ -52,6 +53,15 @@ export async function cgFetch<T>(
   }
 
   const data = (await res.json()) as T;
+  if (cache.size >= 500) {
+    for (const [k, v] of cache) {
+      if (v.expiresAt <= now) cache.delete(k);
+    }
+    if (cache.size >= 500) {
+      const oldest = cache.keys().next().value;
+      if (oldest) cache.delete(oldest);
+    }
+  }
   cache.set(cacheKey, { data, expiresAt: now + ttlSeconds * 1000 });
   return {
     data,

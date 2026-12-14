@@ -37,24 +37,32 @@ Paste any Solana token mint address (or select presets like `JUP`, `BONK`, `PYTH
 - **Bear Agent:** Attacks the bull thesis using 24h/7d drawdowns, seller pressure, 14-day OHLCV volatility, and shallow-pool exit risk.
 - **Risk & On-Chain Agent:** Audits hard Solana safety gates (`PASS`, `CAUTION`, `BLOCK`) across pool liquidity, mint/freeze authority status, top-10 holder concentration, and pool age.
 - **Quant & Historian Agent:** Evaluates volume-to-liquidity capital efficiency, 14-day peak-to-trough volatility vs. 7-day trend, and order-flow skew.
-- **Judge Agent:** Weighs all cited arguments, explicitly **strikes down weak or generic claims**, and issues a structured **`BUY` | `WATCH` | `AVOID`** ruling with a `0–100%` conviction score.
+- **Round-2 Cross-Agent Rebuttals:** After opening statements, agents directly cross-attack each other's specific CoinGecko metrics (Bull vs. Bear, Risk vs. Bull, Quant vs. Bear) before the Judge rules.
+- **Executive Judge's Bench:** Weighs all cited arguments and rebuttals, explicitly **strikes down weak or generic claims**, and issues a structured **`BUY` | `WATCH` | `AVOID`** ruling with a `0–100%` conviction meter and telemetry strip.
 - **Human Counsel Mode:** Users can toggle which agents sit on the panel and step into the courtroom as **Argue Bull** or **Argue Bear** to submit their own thesis for the Judge to weigh against live CoinGecko data.
+- **Light & Midnight Obsidian Dark Mode + 6-Step Platform Tour:** Instant theme switcher and an interactive walkthrough modal explaining every agent, Auto-Pilot, Smart Money, and MCP.
 
-### 2. Interactive Cross-Examination (`/api/debate/challenge`)
-Challenge the **Bull**, **Bear**, or **Risk** agent with custom follow-up questions (or quick prompts like *"Are whales or freeze authority risky?"*) and get strictly cited CoinGecko rebuttals — powered by live **Gemini / OpenAI** when configured, with a topic-aware grounded CoinGecko fallback.
+### 2. 4-Agent Interactive Cross-Examination (`/api/debate/challenge`)
+Challenge the **Bull**, **Bear**, **Risk**, or **Quant** agent with custom follow-up questions (or quick prompts like *"Are whales or freeze authority risky?"* or *"Why shouldn't I buy this dip?"*) and get strictly cited CoinGecko rebuttals — powered by live **Gemini / OpenAI** when configured, with a topic-aware grounded CoinGecko fallback.
 
-### 3. Auto-Pilot Trade & 8-Second Take-Profit / Stop-Loss Agent (`AutoPilotPanel`)
+### 3. Full E2E Auto-Pilot Trade & 8-Second Take-Profit / Stop-Loss Agent (`AutoPilotPanel`)
 Configure your execution rules directly after any debate:
-- **Min Judge Conviction (%)**, **Position Size (SOL)**, **Take Profit (+%)**, and **Stop Loss (-%)**.
+- **Min Judge Conviction (%)**, **Position Size (SOL)**, **Take Profit (+%)**, and **Stop Loss (-%)** — displaying exact **TP Target ($)** and **SL Floor ($)** prices.
 - **Two Real Execution Modes:**
-  - **Auto Paper (Hands-Free):** Automatically enters if Judge Conviction meets your threshold and Risk Gate is cleared, polls live CoinGecko spot prices **every 8 seconds** (`/api/price`), and autonomously closes on TP or SL with a live terminal log.
-  - **Live Jupiter (Non-Custodial):** Routes real `SOL → Token` swaps via Jupiter with wallet approval while tracking live CoinGecko PnL against your TP/SL targets.
+  - **Auto Paper (Hands-Free):** Automatically enters if Judge Conviction meets your threshold and Risk Gate is cleared, polls live CoinGecko spot prices **every 8 seconds** (`/api/price`) with **2-tick confirmation** to filter wicks, and autonomously closes on TP or SL with a live terminal log.
+  - **Live Jupiter (Non-Custodial):** Verifies your real SOL wallet balance before entry, routes real `SOL → Token` swaps via Jupiter (with Base58 mint validation & `priceImpactPct <= 5%` safety cap), tracks live CoinGecko PnL against your TP/SL targets, and builds **real reverse `Token → SOL` Jupiter exit swaps** (checking your live SPL token balance on-chain) when closing or taking profit.
+- **Persistent Positions & Closed Trade History:** Open/closed positions and recent trade history persist across page reloads in `localStorage`, with clickable Solscan Entry & Exit transaction links.
 - **Risk Agent Veto:** Auto-Pilot automatically locks if the Risk Agent returns `BLOCK`.
 
-### 4. Autonomous Solana Pool Scout (`/api/scout`)
+### 4. Smart Money Solana Wallet Profiler (`Smart Money` tab & `/api/wallet`)
+Powered by **CoinGecko's brand-new Solana Wallet Data API** (`/onchain/wallets/{address}/balances?networks=solana` + `/pnl?networks=solana`):
+- Paste any Solana wallet address (or pick curated whale presets) to inspect real SPL token holdings, USD valuations, 24h changes, pool liquidity depth, realized/unrealized PnL, and concentration risk.
+- Click any holding in a whale's portfolio to immediately put that token on trial in the **Courtroom**.
+
+### 5. Autonomous Solana Pool Scout (`/api/scout`)
 Independently fetches live trending Solana DEX pools from CoinGecko's Analyst API and runs full multi-agent debates on the top active markets without human prompting — clicking any card opens the full courtroom transcript.
 
-### 5. Live MCP Server (`/api/mcp` — JSON-RPC 2.0 Streamable HTTP)
+### 6. Live MCP Server (`/api/mcp` — JSON-RPC 2.0 Streamable HTTP)
 Connect `deb8` directly to **Claude Code**, **Cursor**, or any autonomous Solana trading agent:
 
 ```bash
@@ -62,22 +70,25 @@ claude mcp add --transport http deb8 https://your-deb8-url.vercel.app/api/mcp
 ```
 
 Exposed MCP tools:
-- `deb8_run_debate(mint)` — Runs a full Bull/Bear/Risk/Quant/Judge debate on any Solana token mint and returns verdict, conviction, risk clearance, `swapAllowed`, SHA-256 evidence hash, and CoinGecko citations.
+- `deb8_run_debate(mint)` — Runs a full Bull/Bear/Risk/Quant/Judge debate (including Round-2 rebuttals) on any Solana token mint and returns verdict, conviction, risk clearance, `swapAllowed`, SHA-256 evidence hash, and CoinGecko citations.
 - `deb8_autonomous_scout()` — Autonomously scans trending Solana pools and returns grounded verdicts for the top 3 active tokens.
+- `deb8_analyze_wallet(address)` — Profiles any Solana wallet via CoinGecko's Solana Wallet Data API, returning top holdings, total USD value, PnL, and Smart Money risk signals.
 
 ---
 
 ## How CoinGecko API Is Used
 
-All CoinGecko requests execute **server-side** through Next.js Route Handlers (`src/lib/coingecko.ts`) with the `x-cg-pro-api-key` header and TTL caching so API keys are never exposed to the client.
+All CoinGecko requests execute **server-side** through Next.js Route Handlers (`src/lib/coingecko.ts`) with the `x-cg-pro-api-key` header, 8-second `AbortSignal` timeouts, and bounded TTL caching so API keys are never exposed to the client.
 
 | Feature | CoinGecko Endpoint | Data Used | Cache TTL |
 | :--- | :--- | :--- | :--- |
 | **Token Metadata, Holders & Security** | `GET /onchain/networks/solana/tokens/{mint}/info` | Spot price, FDV, mint/freeze authorities, top-10 holder %, GT score | `180s` |
 | **Top DEX Pool Liquidity & Order Flow** | `GET /onchain/networks/solana/tokens/{mint}/pools?include=base_token,quote_token` | Top pool reserves (USD), pool creation date, 24h volume, 1h/24h price change, 24h buys/sells | `60s` |
 | **Historical OHLCV & Volatility** | `GET /onchain/networks/solana/pools/{pool}/ohlcv/day?limit=14` | 14-day daily closes for 7-day trend & peak-to-trough volatility | `180s` |
+| **Smart Money Solana Wallet Balances** | `GET /onchain/wallets/{address}/balances?networks=solana` | Live SPL & SOL balances, USD valuation, 24h delta, top pool reserves | `60s` |
+| **Smart Money Solana Wallet PnL** | `GET /onchain/wallets/{address}/pnl?networks=solana` | Realized & unrealized wallet PnL metrics | `60s` |
 | **Autonomous Pool Scout** | `GET /onchain/networks/solana/trending_pools?include=base_token,quote_token` | Live trending Solana DEX pools & base token mints | `90s` |
-| **8-Second Auto-Pilot Price Monitor** | `GET /onchain/simple/networks/solana/token_price/{mint}?include_24hr_price_change=true` | Low-latency live spot price for Take-Profit / Stop-Loss execution | `8s` |
+| **8-Second Auto-Pilot Price Monitor** | `GET /onchain/simple/networks/solana/token_price/{mint}?include_24hr_price_change=true` | Low-latency live spot price for Take-Profit / Stop-Loss & on-chain verdict PnL | `8s` |
 
 *All market and onchain data is attributed to **CoinGecko API** in the Evidence Ledger, MCP responses, and global footer.*
 
@@ -89,9 +100,13 @@ All CoinGecko requests execute **server-side** through Next.js Route Handlers (`
    - **Deployed Live on Solana Devnet**
    - **Program ID:** `5WDYnoR7sUgJG1oBtpHt7xW75Q3Zf27TrPisXvXL3muA`
    - **Deploy Transaction:** [View on Solscan Devnet](https://solscan.io/tx/XWhf9FPB9Kp1rTuHCrkPDGVxtwkwARkkCMJbCgyqBpg7NdvpuUXVKGcL4mdehHpzsP9QHVV4BQ41r16YP7i4F2C?cluster=devnet)
+   - **Live On-Chain Verdicts Committed on Devnet:**
+     - `JUP` (`BUY 84%` @ `$0.2007`): [Solscan Tx](https://solscan.io/tx/4uAZczqx4pWjmHQd4tWWBKuKf6d6nFZugzZRoqvQoCFijKceTURyxQTgeCXAxSnSsP7wdeQ8Ka5RLsqa6THHWvJn?cluster=devnet)
+     - `BONK` (`WATCH 68%` @ `$0.00000188`): [Solscan Tx](https://solscan.io/tx/32ruEqxEFYkCbHuTSu9YCwDo46Rt3oCm2NQeDTkQPP6aHHcgg87Us583boWyJYS2V7tUdv9CFbrUVYtkNrJYDZiE?cluster=devnet)
+     - `PYTH` (`BUY 79%` @ `$0.0429`): [Solscan Tx](https://solscan.io/tx/2Zrpq3uuepYkLN3wY1g3R25VYFPnGrjRZKgj4qTY1SK1isz2q7swa5QWcuyRrfhz5dtBJbmJJZGbkEYKbsT7EEzY?cluster=devnet)
    - **Instruction:** `record_verdict(asset_mint, symbol, verdict, conviction, risk_clearance, price_micro_usd, evidence_hash)` creates or updates a `VerdictRecord` PDA (`seeds = [b"verdict", authority, asset_mint]`) and emits a `VerdictCommitted` event — permanently recording what the AI agents called and at what exact price.
-   - **Live On-Chain Accountability Log (`/api/verdicts`):** Decodes all real `VerdictRecord` PDAs from Solana Devnet via `getProgramAccounts`.
-2. **Jupiter Swap API (`/api/swap`):** Quotes and builds versioned Solana swap transactions (`SOL → Token`) gated by the Judge & Risk Agent.
+   - **Live On-Chain Accountability Log (`/api/verdicts`):** Decodes all real `VerdictRecord` PDAs from Solana Devnet via `getProgramAccounts` and computes live **PnL Since Call (%)** by comparing the on-chain call-time price against live CoinGecko spot prices.
+2. **Jupiter Swap API (`/api/swap`):** Quotes and builds versioned Solana swap transactions (`SOL → Token` entries and reverse `Token → SOL` exits) gated by the Judge, Risk Agent, Base58 validation, and a `<= 5%` price impact cap.
 3. **Solana Wallet Adapter (`@solana/wallet-adapter-react`):** Non-custodial Phantom & Solflare signing for on-chain verdict commits and live Jupiter swaps.
 
 ---

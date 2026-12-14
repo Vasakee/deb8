@@ -49,14 +49,27 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { quoteResponse, userPublicKey } = body ?? {};
+    const qInput = typeof quoteResponse?.inputMint === "string" ? quoteResponse.inputMint : "";
+    const qOutput = typeof quoteResponse?.outputMint === "string" ? quoteResponse.outputMint : "";
+    const impact = Number(quoteResponse?.priceImpactPct ?? 0);
+
     if (
       !quoteResponse ||
       typeof quoteResponse !== "object" ||
+      !BASE58_RE.test(qInput) ||
+      !BASE58_RE.test(qOutput) ||
       typeof userPublicKey !== "string" ||
       !BASE58_RE.test(userPublicKey.trim())
     ) {
       return NextResponse.json(
         { error: "Valid quoteResponse and Base58 userPublicKey are required" },
+        { status: 400 }
+      );
+    }
+
+    if (Number.isFinite(impact) && Math.abs(impact) > 5) {
+      return NextResponse.json(
+        { error: `Swap blocked: price impact (${impact.toFixed(2)}%) exceeds 5% safety cap.` },
         { status: 400 }
       );
     }
