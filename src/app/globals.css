@@ -164,11 +164,13 @@ html[data-theme="dark"] textarea {
 
 html[data-theme="dark"] .deb8-wallet .wallet-adapter-button,
 html[data-theme="dark"] .deb8-wallet .wallet-adapter-button-trigger {
-  background-color: #10b981 !important;
-  color: #020617 !important;
+  background-color: #162033 !important;
+  color: #f8fafc !important;
+  border: 1px solid #283548 !important;
 }
 
 html[data-theme="dark"] .deb8-wallet .wallet-adapter-button:hover,
 html[data-theme="dark"] .deb8-wallet .wallet-adapter-button-trigger:hover {
-  background-color: #34d399 !important;
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
 }
