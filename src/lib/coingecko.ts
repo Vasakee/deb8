@@ -184,7 +184,7 @@ export async function collectAssetEvidence(
   const cleanMint = mint.trim();
   const canonical = CANONICAL_ASSETS[cleanMint];
 
-  const [infoRes, poolsRes] = await Promise.allSettled([
+  const [infoRes, poolsRes, spotRes] = await Promise.allSettled([
     cgFetch<{
       data?: {
         attributes?: {
@@ -208,13 +208,18 @@ export async function collectAssetEvidence(
           address: string;
           name: string;
           base_token_price_usd?: string;
+          quote_token_price_usd?: string;
           reserve_in_usd?: string;
           pool_created_at?: string;
           volume_usd?: { h24?: string };
           price_change_percentage?: { h1?: string; h24?: string };
           transactions?: { h24?: { buys?: number; sells?: number } };
         };
-        relationships?: { dex?: { data?: { id?: string } } };
+        relationships?: {
+          dex?: { data?: { id?: string } };
+          base_token?: { data?: { id?: string } };
+          quote_token?: { data?: { id?: string } };
+        };
       }>;
       included?: Array<{
         attributes?: {
@@ -227,6 +232,16 @@ export async function collectAssetEvidence(
     }>(
       `/onchain/networks/solana/tokens/${encodeURIComponent(cleanMint)}/pools?include=base_token,quote_token`,
       60
+    ),
+    cgFetch<{
+      data?: {
+        attributes?: {
+          token_prices?: Record<string, string>;
+        };
+      };
+    }>(
+      `/onchain/simple/networks/solana/token_price/${encodeURIComponent(cleanMint)}`,
+      30
     ),
   ]);
 
@@ -269,8 +284,28 @@ export async function collectAssetEvidence(
     "TOKEN";
   const imageUrl = info?.image_url || incToken?.attributes?.image_url || null;
 
+  const spotPrices =
+    spotRes.status === "fulfilled"
+      ? spotRes.value.data?.data?.attributes?.token_prices ?? {}
+      : {};
+  const spotPrice =
+    num(spotPrices[cleanMint]) ??
+    num(
+      Object.entries(spotPrices).find(
+        ([k]) => k.toLowerCase() === cleanMint.toLowerCase()
+      )?.[1]
+    );
+
+  const isQuoteInTopPool =
+    topPool?.relationships?.quote_token?.data?.id
+      ?.toLowerCase()
+      .endsWith(`_${cleanMint.toLowerCase()}`) ?? false;
+  const topPoolTokenPrice = isQuoteInTopPool
+    ? num(topPool?.attributes.quote_token_price_usd)
+    : num(topPool?.attributes.base_token_price_usd);
+
   const priceUsd =
-    num(info?.price_usd) ?? num(topPool?.attributes.base_token_price_usd) ?? 0;
+    spotPrice ?? num(info?.price_usd) ?? topPoolTokenPrice ?? 0;
   const fdvUsd = num(info?.fdv_usd);
   const liquidityUsd =
     num(topPool?.attributes.reserve_in_usd) ??
