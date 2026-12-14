@@ -459,13 +459,39 @@ function buildJudgeDecision(
 }
 
 /**
- * Calls Gemini (GEMINI_API_KEY) or OpenAI (OPENAI_API_KEY) if configured,
- * returning real LLM text strictly constrained to the CoinGecko evidence JSON.
+ * Calls Local Ollama (OLLAMA_BASE_URL), Gemini (GEMINI_API_KEY), or OpenAI (OPENAI_API_KEY)
+ * if configured, returning real LLM text strictly constrained to the CoinGecko evidence JSON.
  */
 async function callGroundedLlm(
   prompt: string,
   expectJson = false
 ): Promise<string | null> {
+  const ollamaUrl = process.env.OLLAMA_BASE_URL?.trim();
+  if (ollamaUrl) {
+    const model = process.env.OLLAMA_MODEL?.trim() || "qwen2.5:1.5b";
+    try {
+      const res = await fetch(`${ollamaUrl.replace(/\/$/, "")}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          ...(expectJson ? { format: "json" } : {}),
+          options: { temperature: 0.3, num_predict: expectJson ? 360 : 140 },
+          messages: [{ role: "user", content: prompt }],
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data?.message?.content;
+        if (typeof text === "string" && text.trim()) return text.trim();
+      }
+    } catch {
+      // fall through to cloud LLM or deterministic engine
+    }
+  }
+
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
     try {
@@ -531,20 +557,25 @@ async function callGroundedLlm(
 async function maybeEnhanceWithOpenAI(
   session: DebateSession
 ): Promise<DebateSession> {
-  if (!process.env.GEMINI_API_KEY?.trim() && !process.env.OPENAI_API_KEY?.trim()) {
+  if (
+    !process.env.OLLAMA_BASE_URL?.trim() &&
+    !process.env.GEMINI_API_KEY?.trim() &&
+    !process.env.OPENAI_API_KEY?.trim()
+  ) {
     return session;
   }
 
   try {
-    const prompt = `You are formatting a concise, sharp adversarial crypto debate for ${session.evidence.name} (${session.evidence.symbol}).
-STRICT RULE: Only cite numbers present in this JSON evidence: ${JSON.stringify(
+    const prompt = `Format a concise adversarial crypto debate for ${session.evidence.name} (${session.evidence.symbol}).
+STRICT RULE: Only cite numbers present in: ${JSON.stringify(
       session.evidence.citations.map((c) => `${c.label}: ${c.value}`)
     )}.
-Return valid JSON with keys: bullSummary, bearSummary, judgeRationale (each max 2 crisp sentences).`;
+Respond ONLY with a single compact JSON object containing 3 string fields: {"bullSummary":"1 short sentence","bearSummary":"1 short sentence","judgeRationale":"1 short sentence"}.`;
 
     const content = await callGroundedLlm(prompt, true);
     if (!content) return session;
-    const parsed = JSON.parse(content) as {
+    const cleaned = content.replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
+    const parsed = JSON.parse(cleaned) as {
       bullSummary?: string;
       bearSummary?: string;
       judgeRationale?: string;
@@ -720,7 +751,11 @@ export async function crossExamineAgentAsync(params: {
 }> {
   const { role, question, evidence: ev } = params;
 
-  if (process.env.GEMINI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim()) {
+  if (
+    process.env.OLLAMA_BASE_URL?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.OPENAI_API_KEY?.trim()
+  ) {
     const prompt = `You are the ${role.toUpperCase()} Agent in a live Solana market debate about ${ev.name} (${ev.symbol}).
 Answer the user's cross-examination question in 2–3 crisp, direct sentences.
 STRICT RULE: Only cite numbers from this exact live CoinGecko evidence JSON — never invent numbers:

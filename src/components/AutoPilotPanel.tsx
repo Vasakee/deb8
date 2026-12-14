@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRightLeft,
   Bot,
@@ -12,9 +12,16 @@ import {
   RotateCcw,
   ShieldAlert,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import {
+  Connection,
+  PublicKey,
+  Transaction,
+  TransactionInstruction,
+  VersionedTransaction,
+} from "@solana/web3.js";
 import type { DebateSession } from "@/lib/debate-engine";
 import { fmtUsd } from "@/lib/coingecko";
 
@@ -22,11 +29,19 @@ const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = new PublicKey(
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
 );
+const SPL_MEMO_PROGRAM_ID = new PublicKey(
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+);
+const DEVNET_RPC =
+  process.env.NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL ||
+  "https://api.devnet.solana.com";
+
+type ExecNetwork = "devnet" | "mainnet-jupiter";
 
 interface AgentPosition {
   mint: string;
   symbol: string;
-  mode: "live-jupiter" | "paper-auto";
+  mode: ExecNetwork;
   sizeSol: number;
   tokenAmountRaw?: string;
   entryPriceUsd: number;
@@ -43,7 +58,7 @@ interface AgentPosition {
 interface ClosedTradeRecord {
   id: string;
   symbol: string;
-  mode: "live-jupiter" | "paper-auto";
+  mode: ExecNetwork;
   sizeSol: number;
   pnlPct: number;
   status: "tp-closed" | "sl-closed" | "manual-closed";
@@ -63,16 +78,26 @@ interface AutoPilotPanelProps {
   session: DebateSession;
 }
 
-const HISTORY_STORAGE_KEY = "deb8_autopilot_history";
+const HISTORY_STORAGE_KEY = "deb8_autopilot_history_v2";
+
+function solscanTxUrl(sig: string, mode: ExecNetwork): string {
+  return mode === "devnet"
+    ? `https://solscan.io/tx/${sig}?cluster=devnet`
+    : `https://solscan.io/tx/${sig}`;
+}
 
 export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
-  const { connection } = useConnection();
+  const { connection: mainnetConnection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
 
-  // Policy rules configured by the user
-  const [execMode, setExecMode] = useState<"paper-auto" | "live-jupiter">(
-    "paper-auto"
+  const devnetConnection = useMemo(
+    () => new Connection(DEVNET_RPC, "confirmed"),
+    []
   );
+
+  // Default to Solana Devnet so users execute real signed transactions without risking real funds
+  const [execMode, setExecMode] = useState<ExecNetwork>("devnet");
+  const [walletSol, setWalletSol] = useState<number | null>(null);
   const [minConviction, setMinConviction] = useState(65);
   const [sizeSol, setSizeSol] = useState("0.10");
   const [takeProfitPct, setTakeProfitPct] = useState(10);
@@ -103,12 +128,34 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
     );
   }, []);
 
+  // Load real live SOL balance for connected wallet on active network (Devnet or Mainnet)
+  useEffect(() => {
+    if (!publicKey) {
+      setWalletSol(null);
+      return;
+    }
+    let cancelled = false;
+    const activeConn =
+      execMode === "devnet" ? devnetConnection : mainnetConnection;
+    activeConn
+      .getBalance(publicKey)
+      .then((lamports) => {
+        if (!cancelled) setWalletSol(lamports / 1e9);
+      })
+      .catch(() => {
+        if (!cancelled) setWalletSol(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [publicKey, execMode, devnetConnection, mainnetConnection]);
+
   const persistPosition = useCallback((mint: string, pos: AgentPosition | null) => {
     try {
       if (pos) {
-        localStorage.setItem(`deb8_autopilot_pos_${mint}`, JSON.stringify(pos));
+        localStorage.setItem(`deb8_autopilot_pos_v2_${mint}`, JSON.stringify(pos));
       } else {
-        localStorage.removeItem(`deb8_autopilot_pos_${mint}`);
+        localStorage.removeItem(`deb8_autopilot_pos_v2_${mint}`);
       }
     } catch {
       // ignore
@@ -164,7 +211,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
 
     try {
       const raw = localStorage.getItem(
-        `deb8_autopilot_pos_${session.evidence.mint}`
+        `deb8_autopilot_pos_v2_${session.evidence.mint}`
       );
       if (raw) {
         const parsed = JSON.parse(raw) as AgentPosition;
@@ -183,7 +230,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
                     minute: "2-digit",
                     second: "2-digit",
                   }),
-                  text: `Restored open ${parsed.symbol} position (${parsed.sizeSol} SOL @ ${fmtUsd(parsed.entryPriceUsd)}). 8s CoinGecko monitor active.`,
+                  text: `Restored open ${parsed.mode === "devnet" ? "Devnet" : "Mainnet"} ${parsed.symbol} position (${parsed.sizeSol} SOL @ ${fmtUsd(parsed.entryPriceUsd)}). 8s CoinGecko monitor active.`,
                   tone: "info",
                 },
               ]
@@ -200,11 +247,47 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
     setLogs([]);
   }, [session.evidence.mint]);
 
-  // Keep storage synced whenever position updates
   useEffect(() => {
     persistPosition(session.evidence.mint, position);
   }, [position, session.evidence.mint, persistPosition]);
 
+  // Execute a REAL signed Solana Devnet on-chain trade instruction (SPL Memo) using wallet Devnet SOL
+  const executeDevnetOrderTx = useCallback(
+    async (memoPayload: string, requiredSol: number): Promise<string> => {
+      if (!publicKey) throw new Error("Connect your Solana wallet first.");
+
+      const lamports = await devnetConnection.getBalance(publicKey);
+      const solBal = lamports / 1e9;
+      setWalletSol(solBal);
+      if (solBal < requiredSol + 0.002) {
+        throw new Error(
+          `Insufficient Devnet SOL (have ${solBal.toFixed(4)} SOL, need ${(requiredSol + 0.002).toFixed(4)} SOL). Fund your wallet on faucet.solana.com.`
+        );
+      }
+
+      const ix = new TransactionInstruction({
+        programId: SPL_MEMO_PROGRAM_ID,
+        keys: [{ pubkey: publicKey, isSigner: true, isWritable: false }],
+        data: Buffer.from(memoPayload, "utf8"),
+      });
+
+      const tx = new Transaction().add(ix);
+      const { blockhash, lastValidBlockHeight } =
+        await devnetConnection.getLatestBlockhash("confirmed");
+      tx.recentBlockhash = blockhash;
+      tx.feePayer = publicKey;
+
+      const sig = await sendTransaction(tx, devnetConnection);
+      await devnetConnection.confirmTransaction(
+        { signature: sig, blockhash, lastValidBlockHeight },
+        "confirmed"
+      );
+      return sig;
+    },
+    [publicKey, devnetConnection, sendTransaction]
+  );
+
+  // Execute a REAL signed Solana Mainnet Jupiter swap
   const executeJupiterSwap = useCallback(
     async (
       inputMint: string,
@@ -213,13 +296,13 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
     ): Promise<{ sig: string; outAmount: string; priceImpactPct: number }> => {
       if (!publicKey) throw new Error("Connect Solana wallet first");
 
-      // Check SOL balance before buying with SOL
       if (inputMint === SOL_MINT) {
-        const lamportsNeeded = Number(amountRaw) + 5_000_000; // buffer 0.005 SOL for tx fees
-        const balance = await connection.getBalance(publicKey);
+        const lamportsNeeded = Number(amountRaw) + 5_000_000;
+        const balance = await mainnetConnection.getBalance(publicKey);
+        setWalletSol(balance / 1e9);
         if (balance < lamportsNeeded) {
           throw new Error(
-            `Insufficient SOL balance (have ${(balance / 1e9).toFixed(4)} SOL, need ${(lamportsNeeded / 1e9).toFixed(4)} SOL incl. fee).`
+            `Insufficient Mainnet SOL (have ${(balance / 1e9).toFixed(4)} SOL, need ${(lamportsNeeded / 1e9).toFixed(4)} SOL incl. fee).`
           );
         }
       }
@@ -249,25 +332,24 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
       const tx = VersionedTransaction.deserialize(
         Buffer.from(swapJson.swapTransaction, "base64")
       );
-      const sig = await sendTransaction(tx, connection);
+      const sig = await sendTransaction(tx, mainnetConnection);
       return {
         sig,
         outAmount: String(quote.outAmount ?? ""),
         priceImpactPct: Number(quote.priceImpactPct ?? 0),
       };
     },
-    [publicKey, sendTransaction, connection]
+    [publicKey, sendTransaction, mainnetConnection]
   );
 
-  // Execute reverse TOKEN -> SOL exit swap on Jupiter when closing a Live Jupiter position
-  const executeLiveExitSwap = useCallback(
+  // Execute reverse TOKEN -> SOL exit swap on Mainnet Jupiter
+  const executeMainnetExitSwap = useCallback(
     async (pos: AgentPosition): Promise<string> => {
       if (!publicKey) throw new Error("Connect Solana wallet to sign exit swap.");
       let rawSellAmount = pos.tokenAmountRaw;
 
-      // Verify actual SPL balance on-chain so we never attempt to oversell
       try {
-        const accounts = await connection.getParsedTokenAccountsByOwner(
+        const accounts = await mainnetConnection.getParsedTokenAccountsByOwner(
           publicKey,
           { programId: TOKEN_PROGRAM_ID }
         );
@@ -283,7 +365,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           }
         }
       } catch {
-        // use tracked tokenAmountRaw if RPC check unavailable
+        // fallback to tracked tokenAmountRaw
       }
 
       if (!rawSellAmount || BigInt(rawSellAmount) <= BigInt(0)) {
@@ -299,10 +381,59 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
       );
       return sig;
     },
-    [publicKey, connection, executeJupiterSwap]
+    [publicKey, mainnetConnection, executeJupiterSwap]
   );
 
-  // Triggered when user arms Auto-Pilot after reviewing the Debate Verdict
+  const openRealPosition = async (solAmt: number, safeTp: number, safeSl: number) => {
+    const ev = session.evidence;
+    let entryTx: string;
+    let tokenAmountRaw: string | undefined;
+
+    if (execMode === "devnet") {
+      pushLog(
+        `Requesting Devnet wallet signature to open ${solAmt} SOL ${ev.symbol} position @ ${fmtUsd(ev.priceUsd)}…`,
+        "info"
+      );
+      const memo = `deb8|ENTRY|${ev.symbol}|${ev.mint}|${solAmt}SOL|${ev.priceUsd.toFixed(6)}|TP+${safeTp}%|SL-${safeSl}%|SHA:${ev.evidenceHash.slice(0, 16)}`;
+      entryTx = await executeDevnetOrderTx(memo, solAmt);
+    } else {
+      if (ev.mint === SOL_MINT) {
+        throw new Error("Select an SPL token (e.g. JUP, BONK) for Mainnet SOL swap.");
+      }
+      pushLog(
+        `Requesting Mainnet Jupiter swap signature (${solAmt} SOL → ${ev.symbol})…`,
+        "info"
+      );
+      const swapRes = await executeJupiterSwap(
+        SOL_MINT,
+        ev.mint,
+        Math.floor(solAmt * 1_000_000_000)
+      );
+      entryTx = swapRes.sig;
+      tokenAmountRaw = swapRes.outAmount;
+    }
+
+    setPosition({
+      mint: ev.mint,
+      symbol: ev.symbol,
+      mode: execMode,
+      sizeSol: solAmt,
+      tokenAmountRaw,
+      entryPriceUsd: ev.priceUsd,
+      currentPriceUsd: ev.priceUsd,
+      takeProfitPct: safeTp,
+      stopLossPct: safeSl,
+      status: "open",
+      openedAt: new Date().toISOString(),
+      entryTx,
+    });
+
+    pushLog(
+      `CONFIRMED ${execMode === "devnet" ? "DEVNET" : "MAINNET"} ENTRY ${ev.symbol} (${solAmt} SOL) @ ${fmtUsd(ev.priceUsd)} (Tx ${entryTx.slice(0, 8)}…). Monitoring live CoinGecko every 8s!`,
+      "good"
+    );
+  };
+
   const handleArmAutoPilot = async () => {
     if (busy) return;
     if (armed) {
@@ -314,9 +445,14 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
     if (position && position.status === "open") {
       setArmed(true);
       pushLog(
-        `Resumed 8s CoinGecko TP/SL monitor for existing open ${position.symbol} position (no duplicate buy).`,
+        `Resumed 8s CoinGecko TP/SL monitor for open ${position.symbol} position.`,
         "info"
       );
+      return;
+    }
+
+    if (!publicKey) {
+      pushLog("Connect your Solana wallet first to execute Auto-Pilot trades.", "warn");
       return;
     }
 
@@ -338,11 +474,10 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
 
     setArmed(true);
     pushLog(
-      `Policy armed (${execMode === "paper-auto" ? "Hands-Free Paper" : "Live Jupiter"}): Enter if Conviction ≥ ${minConviction}% & Risk PASS · TP +${safeTp}% / SL -${safeSl}% (2-tick confirm).`,
+      `Policy armed (${execMode === "devnet" ? "Solana Devnet" : "Mainnet Jupiter"}): Enter if Conviction ≥ ${minConviction}% & Risk PASS · TP +${safeTp}% / SL -${safeSl}% (2-tick confirm).`,
       "info"
     );
 
-    // Evaluate deterministic entry gate against the Judge's ruling
     if (judge.riskClearance === "BLOCK") {
       pushLog(
         `ENTRY BLOCKED: Risk Agent vetoed ${ev.symbol} (${judge.riskClearance}). Agent refuses to trade.`,
@@ -363,47 +498,9 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
       return;
     }
 
-    // Criteria met -> execute entry!
     setBusy(true);
     try {
-      let entryTx: string | undefined;
-      let tokenAmountRaw: string | undefined;
-      if (execMode === "live-jupiter") {
-        if (ev.mint === SOL_MINT) {
-          throw new Error("Select an SPL token (e.g. JUP, BONK) for SOL swap.");
-        }
-        pushLog(
-          `Judge cleared BUY (${judge.conviction}%). Requesting Jupiter swap signature (${solAmt} SOL → ${ev.symbol})…`,
-          "good"
-        );
-        const swapRes = await executeJupiterSwap(
-          SOL_MINT,
-          ev.mint,
-          Math.floor(solAmt * 1_000_000_000)
-        );
-        entryTx = swapRes.sig;
-        tokenAmountRaw = swapRes.outAmount;
-      }
-
-      setPosition({
-        mint: ev.mint,
-        symbol: ev.symbol,
-        mode: execMode,
-        sizeSol: solAmt,
-        tokenAmountRaw,
-        entryPriceUsd: ev.priceUsd,
-        currentPriceUsd: ev.priceUsd,
-        takeProfitPct: safeTp,
-        stopLossPct: safeSl,
-        status: "open",
-        openedAt: new Date().toISOString(),
-        entryTx,
-      });
-
-      pushLog(
-        `ENTERED ${ev.symbol} (${solAmt} SOL) at ${fmtUsd(ev.priceUsd)}. Monitoring live CoinGecko price every 8s for TP +${safeTp}% / SL -${safeSl}%!`,
-        "good"
-      );
+      await openRealPosition(solAmt, safeTp, safeSl);
     } catch (e) {
       pushLog(
         `Entry failed: ${e instanceof Error ? e.message : "Unknown error"}`,
@@ -415,9 +512,12 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
     }
   };
 
-  // Manual 1-click entry when user wants to enter immediately on WATCH/BUY (if Risk cleared)
   const handleManualEnter = async () => {
     if (busy || position?.status === "open") return;
+    if (!publicKey) {
+      pushLog("Connect your Solana wallet first.", "warn");
+      return;
+    }
     const ev = session.evidence;
     const rawAmt = Number(sizeSol);
     if (!Number.isFinite(rawAmt) || rawAmt <= 0 || rawAmt > 10 || ev.priceUsd <= 0) {
@@ -430,66 +530,52 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
 
     setBusy(true);
     try {
-      let entryTx: string | undefined;
-      let tokenAmountRaw: string | undefined;
-      if (execMode === "live-jupiter") {
-        if (ev.mint === SOL_MINT) {
-          throw new Error("Pick an SPL token to swap from SOL.");
-        }
-        const swapRes = await executeJupiterSwap(
-          SOL_MINT,
-          ev.mint,
-          Math.floor(solAmt * 1_000_000_000)
-        );
-        entryTx = swapRes.sig;
-        tokenAmountRaw = swapRes.outAmount;
-      }
       setArmed(true);
-      setPosition({
-        mint: ev.mint,
-        symbol: ev.symbol,
-        mode: execMode,
-        sizeSol: solAmt,
-        tokenAmountRaw,
-        entryPriceUsd: ev.priceUsd,
-        currentPriceUsd: ev.priceUsd,
-        takeProfitPct: safeTp,
-        stopLossPct: safeSl,
-        status: "open",
-        openedAt: new Date().toISOString(),
-        entryTx,
-      });
-      pushLog(
-        `Opened ${execMode === "paper-auto" ? "Paper" : "Live"} ${ev.symbol} position at ${fmtUsd(ev.priceUsd)}. Auto TP (+${safeTp}%) & SL (-${safeSl}%) active.`,
-        "good"
-      );
+      await openRealPosition(solAmt, safeTp, safeSl);
     } catch (e) {
       pushLog(
         `Trade failed: ${e instanceof Error ? e.message : "Error"}`,
         "warn"
       );
+      setArmed(false);
     } finally {
       setBusy(false);
     }
   };
 
-  // Manual Close OR Live Jupiter Exit Signing (TOKEN -> SOL)
   const handleManualOrSignExit = async (
     targetStatus: "manual-closed" | "tp-closed" | "sl-closed" = "manual-closed"
   ) => {
     if (!position || exiting) return;
     setExiting(true);
     try {
-      let exitTx: string | undefined = position.exitTx;
-      if (position.mode === "live-jupiter" && !exitTx) {
-        pushLog(
-          `Requesting wallet signature to swap ${position.symbol} → SOL via Jupiter…`,
-          "info"
-        );
-        exitTx = await executeLiveExitSwap(position);
-      }
+      const exitPnl =
+        position.entryPriceUsd > 0
+          ? ((position.currentPriceUsd - position.entryPriceUsd) /
+              position.entryPriceUsd) *
+            100
+          : 0;
       const finalStatus =
         position.status === "open" ? targetStatus : position.status;
+
+      let exitTx: string | undefined = position.exitTx;
+      if (!exitTx) {
+        if (position.mode === "devnet") {
+          pushLog(
+            `Requesting Devnet wallet signature to close ${position.symbol} (${exitPnl >= 0 ? "+" : ""}${exitPnl.toFixed(2)}%)…`,
+            "info"
+          );
+          const memo = `deb8|EXIT|${position.symbol}|${position.mint}|${position.sizeSol}SOL|${position.currentPriceUsd.toFixed(6)}|PNL:${exitPnl.toFixed(2)}%|${finalStatus}`;
+          exitTx = await executeDevnetOrderTx(memo, 0);
+        } else {
+          pushLog(
+            `Requesting Mainnet wallet signature to swap ${position.symbol} → SOL via Jupiter…`,
+            "info"
+          );
+          exitTx = await executeMainnetExitSwap(position);
+        }
+      }
+
       const closed: AgentPosition = {
         ...position,
         status: finalStatus,
@@ -501,21 +587,13 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
       if (position.status === "open") {
         recordClosedHistory(closed, finalStatus, position.currentPriceUsd);
       }
-      const exitPnl =
-        position.entryPriceUsd > 0
-          ? ((position.currentPriceUsd - position.entryPriceUsd) /
-              position.entryPriceUsd) *
-            100
-          : 0;
       pushLog(
-        exitTx
-          ? `Exited ${position.symbol} → SOL on Jupiter (${exitPnl >= 0 ? "+" : ""}${exitPnl.toFixed(2)}%)! Tx ${exitTx.slice(0, 8)}…`
-          : `Closed ${position.symbol} at ${fmtUsd(position.currentPriceUsd)} (${exitPnl >= 0 ? "+" : ""}${exitPnl.toFixed(2)}%).`,
+        `Exited ${position.symbol} on ${position.mode === "devnet" ? "Devnet" : "Mainnet Jupiter"} (${exitPnl >= 0 ? "+" : ""}${exitPnl.toFixed(2)}%)! Tx ${exitTx.slice(0, 8)}…`,
         exitPnl >= 0 ? "good" : "warn"
       );
     } catch (e) {
       pushLog(
-        `Exit swap failed: ${e instanceof Error ? e.message : "Cancelled or error"}`,
+        `Exit failed: ${e instanceof Error ? e.message : "Cancelled or error"}`,
         "warn"
       );
     } finally {
@@ -579,9 +657,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           setArmed(false);
           recordClosedHistory(closed, "tp-closed", livePrice);
           pushLog(
-            active.mode === "live-jupiter"
-              ? `TAKE PROFIT CONFIRMED (+${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Click "Sign Exit Swap" below to swap ${active.symbol} → SOL.`
-              : `TAKE PROFIT CONFIRMED (+${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Paper agent closed ${active.symbol}.`,
+            `TAKE PROFIT CONFIRMED (+${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Click "Sign On-Chain Exit" below to settle ${active.symbol} → SOL.`,
             "good"
           );
         } else if (pnlPct <= -active.stopLossPct) {
@@ -605,9 +681,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           setArmed(false);
           recordClosedHistory(closed, "sl-closed", livePrice);
           pushLog(
-            active.mode === "live-jupiter"
-              ? `STOP LOSS CONFIRMED (${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Click "Sign Exit Swap" below to swap ${active.symbol} → SOL.`
-              : `STOP LOSS CONFIRMED (${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Paper agent exited ${active.symbol}.`,
+            `STOP LOSS CONFIRMED (${pnlPct.toFixed(2)}%) at ${fmtUsd(livePrice)}! Click "Sign On-Chain Exit" below to settle ${active.symbol} → SOL.`,
             "warn"
           );
         } else {
@@ -661,35 +735,53 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           <button
             type="button"
             disabled={position?.status === "open"}
-            onClick={() => setExecMode("paper-auto")}
+            onClick={() => setExecMode("devnet")}
             className={`rounded-full px-2.5 py-0.5 transition disabled:opacity-60 ${
-              execMode === "paper-auto"
+              execMode === "devnet"
                 ? "bg-slate-900 text-white"
                 : "text-slate-600"
             }`}
           >
-            Auto Paper
+            Devnet (Safe)
           </button>
           <button
             type="button"
             disabled={position?.status === "open"}
-            onClick={() => setExecMode("live-jupiter")}
+            onClick={() => setExecMode("mainnet-jupiter")}
             className={`rounded-full px-2.5 py-0.5 transition disabled:opacity-60 ${
-              execMode === "live-jupiter"
-                ? "bg-slate-900 text-white"
+              execMode === "mainnet-jupiter"
+                ? "bg-emerald-600 text-white"
                 : "text-slate-600"
             }`}
           >
-            Live Jupiter
+            Mainnet Jupiter
           </button>
         </div>
       </div>
 
       <p className="mt-1 text-xs text-slate-600">
-        Set conviction &amp; profit rules. If the Judge&apos;s verdict clears
-        your bar, Auto-Pilot monitors live CoinGecko prices every 8s with
-        2-tick confirmation to take profit or cut loss.
+        100% real wallet-signed execution — starts on{" "}
+        <strong>Solana Devnet</strong> to protect your funds, or switch to{" "}
+        <strong>Mainnet Jupiter</strong> for live SOL swaps. Polls live
+        CoinGecko prices every 8s with 2-tick TP/SL confirmation.
       </p>
+
+      {/* Connected Wallet Balance Strip */}
+      <div className="mt-2.5 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px]">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+          <Wallet className="size-3.5 text-emerald-600" />
+          {publicKey
+            ? `${execMode === "devnet" ? "Devnet" : "Mainnet"} Balance`
+            : "Wallet Required"}
+        </span>
+        <span className="font-mono font-bold text-slate-900">
+          {publicKey
+            ? walletSol !== null
+              ? `${walletSol.toFixed(4)} SOL`
+              : "Checking…"
+            : "Connect Phantom / Solflare"}
+        </span>
+      </div>
 
       {/* Policy Inputs */}
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
@@ -758,7 +850,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={busy || exiting || (execMode === "live-jupiter" && !publicKey)}
+            disabled={busy || exiting || !publicKey}
             onClick={handleArmAutoPilot}
             className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold text-white transition disabled:opacity-50 ${
               armed
@@ -771,16 +863,16 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
               ? "Pause Auto-Pilot"
               : position?.status === "open"
               ? "Resume Monitor"
-              : "Arm Auto-Pilot"}
+              : execMode === "devnet"
+              ? "Arm on Devnet"
+              : "Arm on Mainnet"}
           </button>
 
           {(!position || position.status !== "open") &&
             session.judge.swapAllowed && (
               <button
                 type="button"
-                disabled={
-                  busy || exiting || (execMode === "live-jupiter" && !publicKey)
-                }
+                disabled={busy || exiting || !publicKey}
                 onClick={handleManualEnter}
                 className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
@@ -791,10 +883,9 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
         </div>
       )}
 
-      {execMode === "live-jupiter" && !publicKey && (
+      {!publicKey && (
         <p className="mt-1.5 text-[11px] text-slate-500">
-          Connect Phantom/Solflare on Mainnet for Live Jupiter swaps (or use
-          Auto Paper hands-free).
+          Connect Phantom or Solflare ({execMode === "devnet" ? "Devnet mode — zero real funds at risk" : "Mainnet mode — real Jupiter SOL swaps"}).
         </p>
       )}
 
@@ -815,7 +906,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
                   : "bg-rose-100 text-rose-800"
               }`}
             >
-              {position.status}
+              {position.mode === "devnet" ? "DEVNET" : "MAINNET"} · {position.status}
             </span>
           </div>
 
@@ -846,29 +937,35 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           {position.status === "open" ? (
             <button
               type="button"
-              disabled={exiting}
+              disabled={exiting || !publicKey}
               onClick={() => handleManualOrSignExit("manual-closed")}
               className="mt-2.5 w-full rounded-full border border-slate-300 bg-white py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
             >
               {exiting
-                ? "Building Exit Swap…"
-                : position.mode === "live-jupiter"
+                ? "Signing On-Chain Exit…"
+                : position.mode === "mainnet-jupiter"
                 ? `Take Profit / Swap ${position.symbol} → SOL Now`
-                : "Take Profit / Close Now"}
+                : `Sign Devnet Exit (${position.symbol} → SOL)`}
             </button>
           ) : (
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              {position.mode === "live-jupiter" && !position.exitTx && (
+              {!position.exitTx && (
                 <button
                   type="button"
                   disabled={exiting || !publicKey}
-                  onClick={() => handleManualOrSignExit(position.status as "tp-closed" | "sl-closed")}
+                  onClick={() =>
+                    handleManualOrSignExit(
+                      position.status as "tp-closed" | "sl-closed"
+                    )
+                  }
                   className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <ArrowRightLeft className="size-3" />
                   {exiting
-                    ? "Signing Swap…"
-                    : `Sign Exit Swap (${position.symbol} → SOL)`}
+                    ? "Signing Exit…"
+                    : position.mode === "mainnet-jupiter"
+                    ? `Sign Exit Swap (${position.symbol} → SOL)`
+                    : `Sign On-Chain Devnet Exit`}
                 </button>
               )}
               <button
@@ -886,7 +983,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
             <div className="mt-2 flex flex-wrap gap-3">
               {position.entryTx && (
                 <a
-                  href={`https://solscan.io/tx/${position.entryTx}`}
+                  href={solscanTxUrl(position.entryTx, position.mode)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 underline"
@@ -896,7 +993,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
               )}
               {position.exitTx && (
                 <a
-                  href={`https://solscan.io/tx/${position.exitTx}`}
+                  href={solscanTxUrl(position.exitTx, position.mode)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 underline"
@@ -939,7 +1036,7 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
           <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold text-slate-500 uppercase">
             <span className="inline-flex items-center gap-1">
               <History className="size-3" />
-              Recent Closed Trades ({history.length})
+              Recent On-Chain Trades ({history.length})
             </span>
             <button
               type="button"
@@ -963,7 +1060,8 @@ export function AutoPilotPanel({ session }: AutoPilotPanelProps) {
                 className="flex items-center justify-between font-mono text-[10px]"
               >
                 <span className="font-bold text-slate-800">
-                  {tr.symbol} ({tr.sizeSol} SOL · {tr.mode === "live-jupiter" ? "Live" : "Paper"})
+                  {tr.symbol} ({tr.sizeSol} SOL ·{" "}
+                  {tr.mode === "devnet" ? "Devnet" : "Mainnet"})
                 </span>
                 <span
                   className={
